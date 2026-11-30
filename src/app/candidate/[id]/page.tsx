@@ -1,6 +1,7 @@
 'use client';
 
 import CandidateScores from '@/components/candidate/CandidateScores';
+import AccountInvite from '@/components/teacherAccounts/AccountInvite';
 import { experienceChoices } from '@/lib/experience';
 import React, { useState, useEffect, useRef, use } from 'react';
 import Link from 'next/link';
@@ -914,6 +915,7 @@ export default function CandidateAssessmentPage({ params }: PageProps) {
               )}
               <CandidateScores candidateId={candidate.id} />
               {candidate.invite_code && <ApplicationIdCard code={candidate.invite_code} />}
+              <AccountInvite />
               <div className="pt-2">
                 <Link
                   href="/jobs"
@@ -950,6 +952,8 @@ export default function CandidateAssessmentPage({ params }: PageProps) {
               onStart={(key) => openStage(key as StageKey)}
               onPractice={() => { setHubNotice(''); setView('practice'); window.scrollTo({ top: 0 }); }}
             />
+            {/* Only on the list of stages and the finished screen, never during a stage. */}
+            <AccountInvite className="max-w-3xl mx-auto" />
           </>
         ) : view === 'practice' ? (
           <PracticeTest onBack={() => { setView('hub'); window.scrollTo({ top: 0 }); }} />

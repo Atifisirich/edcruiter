@@ -10,6 +10,7 @@ import { useAdmin } from '@/components/admin/adminContext';
 import { buttonClass } from '@/components/admin/ui';
 import ScreeningSetup from '@/components/admin/leads/ScreeningSetup';
 import LeadUploadDialog from '@/components/admin/leads/LeadUploadDialog';
+import Registrations, { RegistrationBadges, type RegistrationData } from '@/components/teacherAccounts/Registrations';
 import type { LeadList, LeadStatus } from '@/lib/types';
 
 type Row = { id: string; name: string; phone: string; email: string; subject: string; status: LeadStatus; status_label: string; reason?: string; invited?: boolean; summary?: string; called_at?: string; calls: number; answers?: { q: string; a: string }[] };
@@ -54,10 +55,15 @@ export default function LeadListPage() {
   const [upload, setUpload] = useState<{ added: number; skipped: { name: string; phone: string; why: string }[] } | null>(null);
   const [showSkipped, setShowSkipped] = useState(false);
   const [more, setMore] = useState(false);
+  // Kept apart from the view: loading the list returns it, the actions on the list do not.
+  const [registrations, setRegistrations] = useState<RegistrationData | null>(null);
 
   const load = useCallback(async () => {
     const r = await fetch(`/api/lead-lists/${encodeURIComponent(id)}?school_id=${encodeURIComponent(schoolId)}`);
-    if (r.ok) setView(await r.json());
+    if (!r.ok) return;
+    const d = await r.json();
+    setView(d);
+    setRegistrations(d.registrations ?? null);
   }, [id, schoolId]);
 
   useEffect(() => {
@@ -93,7 +99,7 @@ export default function LeadListPage() {
       if (!r.ok) { toast(d.error || 'Could not do that.', 'error'); return; }
       setView(d);
       if (action === 'save_template') toast('Saved. Pick it next time under “Who are you looking for?”.', 'success');
-      if (action === 'merge') toast('Lists merged.', 'success');
+      if (action === 'merge') { toast('Lists merged.', 'success'); void load(); }
     } finally { setBusy(''); setMore(false); }
   };
 
@@ -109,6 +115,7 @@ export default function LeadListPage() {
       toast(d.message, 'success');
       setView(d.view);
       setPicked(new Set());
+      void load();
     } finally { setBusy(''); }
   };
 
@@ -217,6 +224,8 @@ export default function LeadListPage() {
             </section>
           )}
 
+          {registrations && Object.keys(registrations.people ?? {}).length > 0 && <Registrations data={registrations} />}
+
           <section className="bg-white rounded-3xl border border-slate-200 overflow-hidden">
             <div className="flex gap-1 overflow-x-auto px-3 pt-3 border-b border-slate-200" role="tablist">
               {TABS.map((t) => {
@@ -269,6 +278,7 @@ export default function LeadListPage() {
                         <Link href={`/admin/candidates/${r.id}`} className="font-bold text-slate-900 hover:text-indigo-700">{r.name}</Link>
                         <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${PILL[r.status]}`}>{r.status === 'moved' && r.invited ? 'In Candidates · test sent' : r.status_label}</span>
                         <span className="text-xs text-slate-500">{[r.phone, r.subject].filter(Boolean).join(' · ')}</span>
+                        {r.status === 'moved' && <RegistrationBadges person={registrations?.people?.[r.id]} />}
                       </div>
                       {r.reason && <p className="text-sm text-slate-700 mt-0.5">{r.reason}</p>}
                       {r.summary && <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">{r.summary}</p>}

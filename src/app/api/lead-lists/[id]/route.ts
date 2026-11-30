@@ -6,6 +6,7 @@ import { cleanSetup } from '@/lib/leadSetup';
 import { leadListView } from '@/lib/leadListView';
 import { cleanMode } from '@/lib/interviewMode';
 import { ensureRetrySweeper, runLeadCampaigns } from '@/lib/screeningCallService';
+import { registrationsFor } from '@/lib/teacherAccounts/service';
 import type { LeadList, ScreeningTemplate } from '@/lib/types';
 
 type Ctx = { params: Promise<{ id: string }> };
@@ -18,7 +19,8 @@ export async function GET(req: NextRequest, { params }: Ctx) {
     ensureRetrySweeper();
     const list = db.getLeadList(ctx.schoolId, id);
     if (!list) return NextResponse.json({ error: 'List not found.' }, { status: 404 });
-    return NextResponse.json(leadListView(ctx.schoolId, list));
+    const registrations = await registrationsFor(ctx.schoolId, db.getLeadsOfList(ctx.schoolId, list.id));
+    return NextResponse.json({ ...leadListView(ctx.schoolId, list), registrations });
   } catch (error) {
     return authErrorResponse(error) ?? NextResponse.json({ error: 'Could not load the list.' }, { status: 500 });
   }

@@ -16,6 +16,7 @@ import { checkRateLimit } from '@/lib/rateLimit';
 import { CANDIDATE_COOKIE, createCandidateToken } from '@/lib/session';
 import { reachOf } from '@/lib/notResponding';
 import { salaryUpdates } from '@/lib/salary';
+import { linkJobBoardApplication } from '@/lib/teacherAccounts/service';
 
 /** Loosely-typed row shape a bulk-import spreadsheet row may arrive as. */
 type BulkImportRow = Partial<Candidate> & { school_id?: string };
@@ -320,6 +321,8 @@ export async function POST(req: NextRequest) {
     };
 
     db.createCandidate(newCandidate);
+    // A signed-in teacher's own application goes into their account. It never fails the application.
+    if (!staffCtx) await linkJobBoardApplication(req, newCandidate);
     after(() => warmPack(newCandidate.school_id, newCandidate.applied_subject, newCandidate.applied_segment));
     // The school chose to have new applicants called by the AI screener: who, and when, is the school's choice.
     const callSchool = db.getSchoolById(newCandidate.school_id);

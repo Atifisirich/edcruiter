@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import AccountLink from '@/components/teacherAccounts/AccountLink';
 import {
   Briefcase, KeyRound, ArrowRight, GraduationCap, Link2, BookOpen, ShieldCheck
 } from 'lucide-react';
@@ -64,6 +65,8 @@ export default function TeacherWorkspacePage() {
             Application submitted. When the school processes your CV, they will send the assessment code or link on WhatsApp.
           </div>
         )}
+
+        <AccountLink />
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <Link

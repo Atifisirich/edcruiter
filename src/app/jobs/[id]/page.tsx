@@ -1,6 +1,7 @@
 'use client';
 
 import { EXPERIENCE_OPTIONS } from '@/lib/experience';
+import { useAccountPrefill } from '@/components/teacherAccounts/useAccountPrefill';
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
@@ -90,6 +91,8 @@ export default function PublicJobApplicationPage() {
     prior_org: '',
     current_location: ''
   });
+
+  const fromAccount = useAccountPrefill(setApplicantData, setOtherQualification);
 
   const handleDobChange = (newDob: string) => {
     if (!newDob) {
@@ -391,6 +394,7 @@ export default function PublicJobApplicationPage() {
             </div>
 
             <form onSubmit={handleApply} className="space-y-4 text-xs">
+              {fromAccount && <p className="text-slate-500">Filled in from your teacher account. Check it before you send.</p>}
               <div className="space-y-3.5">
                 <div>
                   <label className="block text-slate-700 font-bold mb-1">Full Legal Name *</label>
