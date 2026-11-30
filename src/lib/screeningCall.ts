@@ -271,6 +271,18 @@ export function callVariables(
   };
 }
 
+/**
+ * The calling service itself would not take the call (out of credit, too many
+ * requests, an outage). Nothing was dialled and it says nothing about the
+ * person. 'busy' passes by itself in a while; 'down' needs someone to fix it.
+ */
+export class CallServiceError extends Error {
+  constructor(message: string, readonly kind: 'busy' | 'down') {
+    super(message);
+    this.name = 'CallServiceError';
+  }
+}
+
 /** Asks Sarvam to ring the candidate now. Returns Sarvam's attempt id. */
 export async function placeSarvamCall(env: SarvamEnv, input: {
   callId: string;
@@ -295,11 +307,14 @@ export async function placeSarvamCall(env: SarvamEnv, input: {
         metadata: { call_id: input.callId },
       },
     }),
-  });
+  }).catch(() => { throw new CallServiceError('Sarvam could not be reached.', 'busy'); });
   const data = await res.json().catch(() => ({})) as { attempt_id?: string; detail?: unknown };
   if (!res.ok || !data.attempt_id) {
     const why = Array.isArray(data.detail) ? data.detail.map((d: { msg?: string }) => d?.msg).filter(Boolean).join('; ') : '';
-    throw new Error(`Sarvam did not place the call (${res.status})${why ? `: ${why}` : ''}`);
+    const message = `Sarvam did not place the call (${res.status})${why ? `: ${why}` : ''}`;
+    // Only 400 and 422 are about this call's own details (such as a bad number).
+    if (res.status === 400 || res.status === 422) throw new Error(message);
+    throw new CallServiceError(message, res.ok || res.status === 429 || res.status >= 500 ? 'busy' : 'down');
   }
   return data.attempt_id;
 }

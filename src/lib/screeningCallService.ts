@@ -11,7 +11,7 @@
 import { db } from './db';
 import { fillTemplate, variableValues } from './callScript';
 import {
-  analyseCall, callChargeInr, callCostInr, callVariables, demoTranscript, placeSarvamCall,
+  analyseCall, CallServiceError, callChargeInr, callCostInr, callVariables, demoTranscript, placeSarvamCall,
   questionSetFor, sarvamEnv, screeningSettingsOf, statusFromSarvam, toCallNumber, type FullScreeningSettings,
 } from './screeningCall';
 import {
@@ -34,7 +34,12 @@ import { answersText } from './leadSheet';
 const STUCK_AFTER_MS = 20 * 60_000;
 const appUrlDefault = () => process.env.NEXT_PUBLIC_APP_URL || 'https://edcruiter.com';
 
-export type StartResult = { ok: true; call: ScreeningCall } | { ok: false; candidateId: string; error: string };
+export type StartResult = { ok: true; call: ScreeningCall } | { ok: false; candidateId: string; error: string; service?: CallServiceError['kind'] };
+
+/** How long the calling queue waits after the service says it is busy. */
+const BUSY_PAUSE_MS = 60_000;
+let queueHeldUntil = 0;
+const SERVICE_DOWN_NOTE = 'Calls are paused: the calling service is not accepting calls just now. Nobody was skipped. Press Resume to carry on, or contact Edcruiter if it pauses again.';
 
 function decideCall(callId: string, decision: Omit<ScreeningDecision, 'at'>) {
   db.updateScreeningCall(callId, { decision: { ...decision, at: new Date().toISOString() } });
@@ -159,6 +164,7 @@ async function placeCall(call: ScreeningCall, school: School, candidate: Candida
       return { ok: true, call: db.updateScreeningCall(call.id, { attempt_id: attemptId }) ?? call };
     } catch (err) {
       const reason = err instanceof Error ? err.message : 'The call could not be placed.';
+      if (err instanceof CallServiceError) return holdCall(call, candidate, err);
       db.updateScreeningCall(call.id, { status: 'failed', failure_reason: reason, ended_at: new Date().toISOString() });
       void actOnResult(call.id);
       return { ok: false, candidateId: candidate.id, error: reason };
@@ -188,6 +194,24 @@ async function placeCall(call: ScreeningCall, school: School, candidate: Candida
     await actOnResult(call.id);
   })();
   return { ok: true, call: db.getScreeningCall(call.id) ?? call };
+}
+
+/**
+ * The service would not take the call. The person is not marked as tried and
+ * nothing follows from it. A planned call is planned again for a little later;
+ * HR's own call and the lead queue are told, and try again themselves.
+ */
+function holdCall(call: ScreeningCall, candidate: Candidate, err: CallServiceError): StartResult {
+  console.warn(`Screening call not placed: ${err.message}`);
+  if (call.trigger !== 'manual' && call.trigger !== 'campaign') {
+    const at = new Date(Date.now() + (err.kind === 'busy' ? 5 : 30) * 60_000).toISOString();
+    return { ok: true, call: db.updateScreeningCall(call.id, { status: 'scheduled', scheduled_for: at, started_at: at }) ?? call };
+  }
+  db.updateScreeningCall(call.id, { status: 'skipped', failure_reason: err.message, ended_at: new Date().toISOString() });
+  const error = err.kind === 'busy'
+    ? 'The calling service is busy. Try again in a minute.'
+    : 'The calling service is not accepting calls just now. Contact Edcruiter.';
+  return { ok: false, candidateId: candidate.id, error, service: err.kind };
 }
 
 /**
@@ -405,7 +429,7 @@ let campaignBusy = false;
  * list is calling.
  */
 export async function runLeadCampaigns(now: Date = new Date()): Promise<number> {
-  if (campaignBusy) return 0;
+  if (campaignBusy || now.getTime() < queueHeldUntil) return 0;
   campaignBusy = true;
   try {
     const running = db.getLeadLists().filter((l) => l.status === 'running');
@@ -423,7 +447,7 @@ export async function runLeadCampaigns(now: Date = new Date()): Promise<number> 
         if (!live && !calls.some((x) => !x.decision && x.status !== 'calling')) setLead(c, 'waiting');
       }
       finishListIfDone(list);
-      if (room <= 0) continue;
+      if (room <= 0 || now.getTime() < queueHeldUntil) continue;
       const school = db.getSchoolById(list.school_id);
       if (!school || !list.setup) continue;
       const settings = screeningSettingsOf(school);
@@ -443,6 +467,13 @@ export async function runLeadCampaigns(now: Date = new Date()): Promise<number> 
         const r = await startScreeningCall(list.school_id, candidate, { requestedBy: `Lead list: ${list.name}`, trigger: 'campaign', appUrl: appUrlDefault() });
         if (r.ok) { room--; placed++; continue; }
         const latest = db.getCandidateById(list.school_id, c.id);
+        // The service's trouble, not theirs: they stay in the queue and nobody else is tried.
+        if (r.service) {
+          if (latest) setLead(latest, 'waiting');
+          if (r.service === 'down') db.updateLeadList(list.school_id, list.id, { status: 'paused', note: SERVICE_DOWN_NOTE });
+          else queueHeldUntil = now.getTime() + BUSY_PAUSE_MS;
+          break;
+        }
         if (latest) setLead(latest, 'set_aside', { text: `Could not be called: ${r.error}`, key: 'call failed' });
       }
     }
@@ -610,9 +641,41 @@ export async function runScreeningSweep(now: Date = new Date()): Promise<void> {
 
 const g = globalThis as unknown as { __screeningRetryTimer?: ReturnType<typeof setInterval>; __leadCampaignTimer?: ReturnType<typeof setInterval> };
 
+/** A refusal by the service that older versions recorded against the person. */
+const REFUSED = /Sarvam did not place the call \((401|402|403|429|5\d\d)\)/;
+
+/**
+ * Puts back in the queue everyone who was set aside only because the service
+ * refused the call (out of credit or too many requests). Their list is left
+ * paused for HR to resume: nobody is rung without someone choosing to. Safe to
+ * run any number of times.
+ */
+export function releaseUnplacedLeads(): number {
+  let total = 0;
+  for (const list of db.getLeadLists()) {
+    const stuck = db.getLeadsOfList(list.school_id, list.id).filter((c) => c.lead?.status === 'set_aside' && REFUSED.test(c.lead.reason ?? ''));
+    if (!stuck.length) continue;
+    for (const c of stuck) {
+      for (const call of db.getScreeningCallsBySchool(list.school_id, c.id)) {
+        // No call was ever made, so it must not count as one.
+        if (call.status === 'failed' && REFUSED.test(call.failure_reason ?? '')) db.updateScreeningCall(call.id, { status: 'skipped' });
+      }
+      setLead(c, 'waiting');
+    }
+    db.updateLeadList(list.school_id, list.id, {
+      status: 'paused',
+      finished_at: undefined,
+      note: `${stuck.length} ${stuck.length === 1 ? 'person was' : 'people were'} not called because the calling service stopped. They are back in the queue: press Resume to call them.`,
+    });
+    total += stuck.length;
+  }
+  return total;
+}
+
 /** Keeps the lead-list calling queue moving every 20 seconds. Cheap when no list is running. */
 export function ensureCampaignTimer(): void {
   if (g.__leadCampaignTimer) return;
+  try { releaseUnplacedLeads(); } catch (e) { console.warn('Could not requeue uncalled leads:', e instanceof Error ? e.message : e); }
   g.__leadCampaignTimer = setInterval(() => { void runLeadCampaigns().catch((e) => console.warn('Lead campaign failed:', e instanceof Error ? e.message : e)); }, 20_000);
   g.__leadCampaignTimer.unref?.();
 }

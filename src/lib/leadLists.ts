@@ -116,6 +116,20 @@ export interface ListReport {
   progress: number;
 }
 
+/**
+ * How far a list has got. Someone set aside because the call never went through
+ * was not screened, and 100 means every single person was.
+ */
+export function screenedPercent(leads: Pick<Candidate, 'lead'>[]): number {
+  const done = leads.filter((l) => {
+    const s = l.lead?.status ?? 'waiting';
+    return s !== 'waiting' && s !== 'calling' && l.lead?.reason_key !== 'call failed';
+  }).length;
+  if (!leads.length) return 0;
+  // Rounding must not show 100 while anyone is still left.
+  return done === leads.length ? 100 : Math.min(99, Math.round((done / leads.length) * 100));
+}
+
 export function listReport(leads: Pick<Candidate, 'lead'>[], callsByLead: Map<string, LeadRowCall[]>, ids: string[]): ListReport {
   const r: ListReport = { total: leads.length, waiting: 0, calling: 0, good_fit: 0, moved: 0, invited: 0, needs_look: 0, set_aside: 0, answered: 0, called: 0, reasons: [], spent_inr: 0, minutes: 0, progress: 0 };
   const reasons = new Map<string, { key: string; text: string; count: number; status: 'set_aside' | 'needs_look' }>();
@@ -140,8 +154,7 @@ export function listReport(leads: Pick<Candidate, 'lead'>[], callsByLead: Map<st
     }
   });
   r.reasons = [...reasons.values()].sort((a, b) => b.count - a.count);
-  const final = r.good_fit + r.needs_look + r.set_aside;
-  r.progress = r.total ? Math.round((final / r.total) * 100) : 0;
+  r.progress = screenedPercent(leads);
   return r;
 }
 
