@@ -135,6 +135,97 @@ export interface RoleDef {
   level: UserRole;
 }
 
+export type CallPaymentMode = 'prepaid' | 'postpaid';
+
+/** How the platform is paid and what its invoices say. One record for the whole platform. */
+export interface PlatformBilling {
+  business_name: string;
+  address: string;
+  gstin?: string;
+  /** none: no GST on invoices. added: 18% on top of the price. included: the price already contains it. */
+  gst: 'none' | 'added' | 'included';
+  sac_code?: string;
+  upi_id: string;
+  /** The payment QR code as a data: URL. */
+  qr_image?: string;
+  /** Minute packs a school can buy. */
+  packs: number[];
+}
+
+/** Minutes bought by (or given to) a school. */
+export interface CallTopup {
+  id: string;
+  school_id: string;
+  source: 'purchase' | 'grant';
+  minutes: number;
+  rate_inr: number;
+  list_rate_inr: number;
+  /** Before GST. */
+  subtotal_inr: number;
+  gst_inr: number;
+  total_inr: number;
+  status: 'pending' | 'paid' | 'rejected';
+  /** The UPI reference the school typed. */
+  utr?: string;
+  requested_by: string;
+  requested_at: string;
+  decided_at?: string;
+  note?: string;
+  invoice_no?: string;
+  /** Copied when approved, so the invoice never changes afterwards. */
+  seller?: { business_name: string; address: string; gstin?: string; sac_code?: string };
+  buyer?: { name: string; contact: string; email: string };
+}
+
+export interface CallBillingPlan {
+  /** 'days': a bill every `days` days. 'month': a bill for each calendar month. */
+  every: 'days' | 'month';
+  days: number;
+  /** The India date (YYYY-MM-DD) the cycle is counted from. */
+  start_on?: string;
+}
+
+/** One charged AI call, kept for billing even after the call record is deleted. */
+export interface CallCharge {
+  call_id: string;
+  school_id: string;
+  candidate_id: string;
+  at: string;
+  duration_sec: number;
+  minutes: number;
+  rate_inr: number;
+  amount_inr: number;
+  /** How it is paid for, fixed when the call ended. Absent: made before billing was set up, so it is free. */
+  pay?: CallPaymentMode;
+  /** Set once the charge is on a bill. */
+  bill_id?: string;
+}
+
+export interface CallBillLine {
+  rate_inr: number;
+  calls: number;
+  minutes: number;
+  amount_inr: number;
+}
+
+/** What a school owes for one billing cycle. Its figures never change once raised. */
+export interface CallBill {
+  id: string;
+  school_id: string;
+  number: string;
+  /** India dates: the first day of the cycle, and the day after its last. */
+  period_start: string;
+  period_end: string;
+  created_at: string;
+  lines: CallBillLine[];
+  calls: number;
+  minutes: number;
+  amount_inr: number;
+  status: 'due' | 'paid';
+  paid_at?: string;
+  payment_note?: string;
+}
+
 export interface School {
   id: string;
   name: string;
@@ -180,6 +271,10 @@ export interface School {
   screening_call_price_per_min_inr?: number;
   /** The most a school may spend on AI calls in a month, in rupees, set by the platform owner. Absent or 0: no owner limit. */
   screening_call_owner_cap_inr?: number;
+  /** How often the school is billed for AI calls, set by the platform owner. Absent means every 2 weeks. See callBilling.ts. */
+  call_billing?: CallBillingPlan;
+  /** How the school pays for AI calls, set by the platform owner. Absent: not set up, so nothing is billed or blocked. */
+  call_payment_mode?: CallPaymentMode;
   /** Bookkeeping for the call automation, so a summary or an alert goes out once. */
   screening_call_state?: { digest_on?: string; cap_alert_month?: string };
   /** Screening setups HR saved to reuse on the next lead list. */

@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { LeadList, PolicyChangeRequest, ScreeningCall, SupportMessage, StageAttempt, School, User, Account, Candidate, StageResult, ProctoringEvent, AuditLogEntry, HRPolicyDocument, RubricTemplate, QuestionnaireItem, StageKey, EvaluationRecord, PublicVacancy, AssessmentPack, WhatsAppMessageLog, MessagingConsent, MessageWindow, UploadOwner, DeletionRequest, ScheduledInterview, AvailabilitySlot, AppNotification } from './types';
+import { CallBill, CallCharge, CallTopup, PlatformBilling, LeadList, PolicyChangeRequest, ScreeningCall, SupportMessage, StageAttempt, School, User, Account, Candidate, StageResult, ProctoringEvent, AuditLogEntry, HRPolicyDocument, RubricTemplate, QuestionnaireItem, StageKey, EvaluationRecord, PublicVacancy, AssessmentPack, WhatsAppMessageLog, MessagingConsent, MessageWindow, UploadOwner, DeletionRequest, ScheduledInterview, AvailabilitySlot, AppNotification } from './types';
 import type { TeachingProfile } from './teachingProfile';
 import type { BankState } from './testBank';
 import { candidateMatchesIdentifier } from './candidateMatch';
@@ -34,6 +34,10 @@ interface DatabaseSchema {
   stageAttempts?: StageAttempt[];
   questionBank?: BankState;
   screeningCalls?: ScreeningCall[];
+  callCharges?: CallCharge[];
+  callBills?: CallBill[];
+  callTopups?: CallTopup[];
+  platformBilling?: PlatformBilling;
   leadLists?: LeadList[];
   supportMessages?: SupportMessage[];
   policyChanges?: PolicyChangeRequest[];
@@ -649,6 +653,8 @@ class DB {
         }
         this.data.uploadOwners = this.data.uploadOwners.filter(u => u.candidate_id !== candidateId);
       }
+      // Charges already made stay on the school's bill after the call records go.
+      this.syncCallCharges(schoolId);
       if (this.data.screeningCalls) {
         this.data.screeningCalls = this.data.screeningCalls.filter(c => c.candidate_id !== candidateId);
       }
@@ -707,6 +713,89 @@ class DB {
     Object.assign(call, updates);
     this.save();
     return call;
+  }
+
+  // --- AI call billing (see callBilling.ts) ---
+
+  getCallCharges(schoolId: string): CallCharge[] {
+    return (this.data.callCharges ?? []).filter((c) => c.school_id === schoolId);
+  }
+
+  /** Copies every charged call not yet in the billing ledger into it. Safe to run any number of times. */
+  syncCallCharges(schoolId: string): void {
+    const known = new Set(this.getCallCharges(schoolId).map((c) => c.call_id));
+    const pay = this.getSchoolById(schoolId)?.call_payment_mode;
+    const fresh: CallCharge[] = (this.data.screeningCalls ?? [])
+      .filter((c) => c.school_id === schoolId && c.mode === 'live' && c.status === 'completed' && (c.price_inr ?? 0) > 0 && !known.has(c.id))
+      .map((c) => {
+        // The same rounding the call was priced with: every started minute.
+        const minutes = Math.ceil((c.duration_sec ?? 0) / 60) || 1;
+        return {
+          call_id: c.id,
+          school_id: schoolId,
+          candidate_id: c.candidate_id,
+          at: c.started_at,
+          duration_sec: c.duration_sec ?? 0,
+          minutes,
+          rate_inr: Math.round(((c.price_inr ?? 0) / minutes) * 100) / 100,
+          amount_inr: Math.round((c.price_inr ?? 0) * 100) / 100,
+          ...(pay ? { pay } : {}),
+        };
+      });
+    if (!fresh.length) return;
+    (this.data.callCharges ??= []).push(...fresh);
+    this.save();
+  }
+
+  getCallBills(schoolId: string): CallBill[] {
+    return (this.data.callBills ?? []).filter((b) => b.school_id === schoolId);
+  }
+
+  /** Saves a bill and marks its charges as billed, together. */
+  addCallBill(bill: CallBill, callIds: string[]): CallBill {
+    (this.data.callBills ??= []).push(bill);
+    const ids = new Set(callIds);
+    for (const c of this.data.callCharges ?? []) if (c.school_id === bill.school_id && ids.has(c.call_id)) c.bill_id = bill.id;
+    this.save();
+    return bill;
+  }
+
+  updateCallBill(schoolId: string, id: string, patch: Partial<Pick<CallBill, 'status' | 'paid_at' | 'payment_note'>>): CallBill | undefined {
+    const bill = (this.data.callBills ?? []).find((b) => b.school_id === schoolId && b.id === id);
+    if (!bill) return undefined;
+    Object.assign(bill, patch);
+    this.save();
+    return bill;
+  }
+
+  // --- Prepaid call minutes (see callTopups.ts) ---
+
+  getCallTopups(schoolId?: string): CallTopup[] {
+    return (this.data.callTopups ?? []).filter((t) => !schoolId || t.school_id === schoolId);
+  }
+
+  addCallTopup(topup: CallTopup): CallTopup {
+    (this.data.callTopups ??= []).push(topup);
+    this.save();
+    return topup;
+  }
+
+  updateCallTopup(schoolId: string, id: string, patch: Partial<CallTopup>): CallTopup | undefined {
+    const t = (this.data.callTopups ?? []).find((x) => x.school_id === schoolId && x.id === id);
+    if (!t) return undefined;
+    Object.assign(t, patch, { id: t.id, school_id: t.school_id });
+    this.save();
+    return t;
+  }
+
+  getPlatformBilling(): PlatformBilling | undefined {
+    return this.data.platformBilling;
+  }
+
+  savePlatformBilling(settings: PlatformBilling): PlatformBilling {
+    this.data.platformBilling = settings;
+    this.save();
+    return settings;
   }
 
   // --- Lead lists (bulk uploads to screen by AI call) ---

@@ -27,14 +27,14 @@ describe('AI screening call rules', () => {
     expect(parseScreeningSettings({ questions: Array(13).fill('A long enough question?') }).ok).toBe(false);
   });
 
-  it('charges Rs 9 per started minute unless the platform owner set another rate', () => {
-    expect(STANDARD_PRICE_PER_MINUTE_INR).toBe(9);
-    expect(pricePerMinuteOf({})).toBe(9);
+  it('charges Rs 8 per started minute unless the platform owner set another rate', () => {
+    expect(STANDARD_PRICE_PER_MINUTE_INR).toBe(8);
+    expect(pricePerMinuteOf({})).toBe(8);
     expect(pricePerMinuteOf({ screening_call_price_per_min_inr: 6 })).toBe(6);
     expect(billedMinutes(0)).toBe(0);
     expect(billedMinutes(60)).toBe(1);
     expect(billedMinutes(61)).toBe(2);
-    expect(callChargeInr({}, 150)).toBe(27);
+    expect(callChargeInr({}, 150)).toBe(24);
     expect(callChargeInr({}, undefined)).toBe(0);
   });
 

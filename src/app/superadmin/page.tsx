@@ -5,6 +5,7 @@ import { Shield, Building2, Plus, FileText, Trash2, LifeBuoy } from 'lucide-reac
 import { enterSupportMode } from '@/lib/supportMode';
 import { SEAT_TYPES, seatLimitsOf } from '@/lib/seats';
 import SupportInbox from '@/components/admin/SupportInbox';
+import CallBillingAdmin from '@/components/admin/callSpend/CallBillingAdmin';
 import { School, SchoolBilling, AuditLogEntry, DeletionRequest } from '@/lib/types';
 import { workspaceBlockReason } from '@/lib/schoolStatus';
 
@@ -379,6 +380,9 @@ export default function SuperAdminPage() {
           ))}
         </div>
       </div>
+
+      {/* Keyed so a newly added school appears in the billing list at once. */}
+      <CallBillingAdmin key={schools.length} />
 
       <SupportInbox />
 

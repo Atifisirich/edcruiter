@@ -38,7 +38,7 @@ export const STARTER_SCREENING_QUESTIONS = [
 
 export const MAX_SCREENING_QUESTIONS = 12;
 /** What a school pays per started minute of an answered call, unless the platform owner sets another rate. */
-export const STANDARD_PRICE_PER_MINUTE_INR = 9;
+export const STANDARD_PRICE_PER_MINUTE_INR = 8;
 /** Sarvam pay-as-you-go agent rate plus its phone line (₹0.20 per 30 seconds), per started minute. */
 export const COST_PER_MINUTE_INR = 3.5 + 0.4;
 
@@ -274,10 +274,11 @@ export function callVariables(
 /**
  * The calling service itself would not take the call (out of credit, too many
  * requests, an outage). Nothing was dialled and it says nothing about the
- * person. 'busy' passes by itself in a while; 'down' needs someone to fix it.
+ * person. 'busy' passes by itself in a while; 'down' needs someone to fix it;
+ * 'empty' means the school has no prepaid minutes left.
  */
 export class CallServiceError extends Error {
-  constructor(message: string, readonly kind: 'busy' | 'down') {
+  constructor(message: string, readonly kind: 'busy' | 'down' | 'empty') {
     super(message);
     this.name = 'CallServiceError';
   }

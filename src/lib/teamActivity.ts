@@ -37,6 +37,12 @@ const KIND_OF: Record<string, WorkKind> = {
 export function actionLabel(action: string): string {
   const named: Record<string, string> = {
     JOB_POSTED: 'Posted a vacancy',
+    CALL_BILLING_UPDATED: 'Changed AI call billing',
+    CALL_BILL_PAID: 'Marked an AI call bill paid',
+    CALL_TOPUP_REQUESTED: 'Asked for AI calling minutes',
+    CALL_TOPUP_APPROVED: 'Added AI calling minutes',
+    CALL_TOPUP_REJECTED: 'Refused an AI calling top-up',
+    CALL_BILL_REOPENED: 'Marked an AI call bill unpaid',
     JOB_EDITED: 'Edited a vacancy',
     POLICY_HR_ACCESS_CHANGED: 'Changed whether HR can edit policies',
     POLICY_CHANGE_PROPOSED: 'Proposed a policy change',

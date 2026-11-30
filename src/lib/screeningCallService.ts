@@ -9,6 +9,8 @@
  */
 
 import { db } from './db';
+import { closeAllDueBills } from './callBillingService';
+import { outOfMinutes } from './callTopupService';
 import { fillTemplate, variableValues } from './callScript';
 import {
   analyseCall, CallServiceError, callChargeInr, callCostInr, callVariables, demoTranscript, placeSarvamCall,
@@ -39,6 +41,7 @@ export type StartResult = { ok: true; call: ScreeningCall } | { ok: false; candi
 /** How long the calling queue waits after the service says it is busy. */
 const BUSY_PAUSE_MS = 60_000;
 let queueHeldUntil = 0;
+const NO_MINUTES_NOTE = 'Calls are paused: your school has no AI calling minutes left. Top up on the AI calling spend page, then press Resume.';
 const SERVICE_DOWN_NOTE = 'Calls are paused: the calling service is not accepting calls just now. Nobody was skipped. Press Resume to carry on, or contact Edcruiter if it pauses again.';
 
 function decideCall(callId: string, decision: Omit<ScreeningDecision, 'at'>) {
@@ -155,6 +158,11 @@ async function placeCall(call: ScreeningCall, school: School, candidate: Candida
     return { ok: false, candidateId: candidate.id, error: 'CV score below the school\'s minimum.' };
   }
 
+  // A prepaid school with nothing left: nobody is rung, and nobody counts as tried.
+  if (call.mode === 'live' && outOfMinutes(school.id)) {
+    return holdCall(call, candidate, new CallServiceError('No prepaid minutes left.', 'empty'));
+  }
+
   db.updateScreeningCall(call.id, { status: 'calling', started_at: now.toISOString() });
   const env = sarvamEnv();
   const phone = toCallNumber(candidate.phone);
@@ -208,7 +216,9 @@ function holdCall(call: ScreeningCall, candidate: Candidate, err: CallServiceErr
     return { ok: true, call: db.updateScreeningCall(call.id, { status: 'scheduled', scheduled_for: at, started_at: at }) ?? call };
   }
   db.updateScreeningCall(call.id, { status: 'skipped', failure_reason: err.message, ended_at: new Date().toISOString() });
-  const error = err.kind === 'busy'
+  const error = err.kind === 'empty'
+    ? 'Your school has no AI calling minutes left. Top up on the AI calling spend page.'
+    : err.kind === 'busy'
     ? 'The calling service is busy. Try again in a minute.'
     : 'The calling service is not accepting calls just now. Contact Edcruiter.';
   return { ok: false, candidateId: candidate.id, error, service: err.kind };
@@ -257,6 +267,8 @@ export async function finishLiveCall(call: ScreeningCall, payload: Record<string
     price_inr: answered ? callChargeInr(school, duration) : 0,
     cost_inr: answered ? callCostInr(duration) : 0,
   });
+  // Written to the billing ledger at once.
+  db.syncCallCharges(call.school_id);
   if (answered && transcript.length) {
     const analysis = await analyseCall(call.questions, transcript, call.requirements ?? [], call.importance ?? []);
     db.updateScreeningCall(call.id, analysis);
@@ -471,6 +483,7 @@ export async function runLeadCampaigns(now: Date = new Date()): Promise<number> 
         if (r.service) {
           if (latest) setLead(latest, 'waiting');
           if (r.service === 'down') db.updateLeadList(list.school_id, list.id, { status: 'paused', note: SERVICE_DOWN_NOTE });
+          else if (r.service === 'empty') db.updateLeadList(list.school_id, list.id, { status: 'paused', note: NO_MINUTES_NOTE });
           else queueHeldUntil = now.getTime() + BUSY_PAUSE_MS;
           break;
         }
@@ -632,9 +645,14 @@ async function runDigests(now: Date): Promise<void> {
   }
 }
 
+/** Raises the bills for the call billing cycles that have ended. */
+async function runCallBilling(now: Date): Promise<void> {
+  closeAllDueBills(now);
+}
+
 /** Everything the sweeper does, in order. Each part is independent; one failing does not stop the others. */
 export async function runScreeningSweep(now: Date = new Date()): Promise<void> {
-  for (const step of [runDueScheduled, runDueRetries, runHoldExpiry, runDigests]) {
+  for (const step of [runDueScheduled, runDueRetries, runHoldExpiry, runDigests, runCallBilling]) {
     await step(now).catch((e: unknown) => console.warn(`Screening sweep (${step.name}) failed:`, e instanceof Error ? e.message : e));
   }
 }
