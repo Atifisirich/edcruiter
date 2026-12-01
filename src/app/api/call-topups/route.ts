@@ -6,6 +6,7 @@ import { canTakePayments, quote } from '@/lib/callTopups';
 import { decideTopup, grantMinutes, minutesLeft, newestFirst, platformBilling, requestTopup } from '@/lib/callTopupService';
 import { pricePerMinuteOf, STANDARD_PRICE_PER_MINUTE_INR } from '@/lib/screeningCall';
 import { checkRateLimit } from '@/lib/rateLimit';
+import { onlinePayments, paymentsToRefund } from '@/lib/onlinePaymentService';
 
 /**
  * Prepaid AI calling minutes.
@@ -19,7 +20,7 @@ export async function GET(req: NextRequest) {
     const schoolId = new URL(req.url).searchParams.get('school_id');
     if (!schoolId) {
       await requireStaff({ anyOf: ['SUPER_ADMIN'] });
-      return NextResponse.json({ topups: newestFirst(db.getCallTopups()) });
+      return NextResponse.json({ topups: newestFirst(db.getCallTopups()), refunds: paymentsToRefund() });
     }
     const ctx = await requireSchoolAccess(schoolId, { anyOf: ['SCHOOL_ADMIN'] });
     const school = db.getSchoolById(ctx.schoolId);
@@ -36,6 +37,7 @@ export async function GET(req: NextRequest) {
       packs: settings.packs.map((m) => quote(m, rate, settings.gst)),
       pay_to: open ? { business_name: settings.business_name, upi_id: settings.upi_id, qr_image: settings.qr_image ?? null } : null,
       topups: newestFirst(db.getCallTopups(school.id)),
+      online: onlinePayments(),
     });
   } catch (error) {
     return authErrorResponse(error) ?? NextResponse.json({ error: 'Could not load the top-ups.' }, { status: 500 });

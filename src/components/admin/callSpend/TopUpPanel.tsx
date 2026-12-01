@@ -12,6 +12,7 @@ import { formatInr } from '@/lib/callBilling';
 import { gstNote, type Quote } from '@/lib/callTopups';
 import type { CallTopup } from '@/lib/types';
 import { timeText } from './format';
+import PayOnline from './PayOnline';
 
 interface TopUps {
   prepaid: boolean;
@@ -22,6 +23,7 @@ interface TopUps {
   packs: Quote[];
   pay_to: { business_name: string; upi_id: string; qr_image: string | null } | null;
   topups: CallTopup[];
+  online: { test: boolean } | null;
 }
 
 const STATUS = { pending: ['amber', 'Checking payment'], paid: ['emerald', 'Added'], rejected: ['rose', 'Not accepted'] } as const;
@@ -106,7 +108,12 @@ export default function TopUpPanel({ schoolId }: { schoolId: string }) {
         ))}
       </div>
 
-      {chosen && !data.pay_to && <p className="mt-4 text-sm text-slate-600">Online payment is not set up yet. Contact Edcruiter to buy this pack.</p>}
+      {chosen && data.online && (
+        <div className="mt-5 rounded-2xl border border-slate-200 p-4">
+          <PayOnline key={chosen.minutes} schoolId={schoolId} order={{ kind: 'topup', minutes: chosen.minutes }} amountInr={chosen.total_inr} test={data.online.test} onPaid={load} />
+        </div>
+      )}
+      {chosen && !data.pay_to && !data.online && <p className="mt-4 text-sm text-slate-600">Online payment is not set up yet. Contact Edcruiter to buy this pack.</p>}
       {chosen && data.pay_to && (
         <form onSubmit={submit} className="mt-5 flex flex-col gap-5 rounded-2xl border border-slate-200 p-4 sm:flex-row">
           {data.pay_to.qr_image && (
@@ -135,7 +142,7 @@ export default function TopUpPanel({ schoolId }: { schoolId: string }) {
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-semibold text-slate-900">{t.minutes.toLocaleString('en-IN')} minutes{t.source === 'grant' ? ' from Edcruiter' : ''}</p>
                 <p className="text-xs text-slate-500">
-                  {timeText(t.requested_at)}{t.invoice_no && ` · ${t.invoice_no}`}{t.utr && ` · Ref ${t.utr}`}{t.note && ` · ${t.note}`}
+                  {timeText(t.requested_at)}{t.invoice_no && ` · ${t.invoice_no}`}{t.utr && ` · ${t.online ? 'Online, ' : ''}Ref ${t.utr}`}{t.note && ` · ${t.note}`}
                 </p>
               </div>
               {t.total_inr > 0 && <span className="text-sm font-bold tabular-nums text-slate-900">{formatInr(t.total_inr)}</span>}

@@ -165,8 +165,10 @@ export interface CallTopup {
   gst_inr: number;
   total_inr: number;
   status: 'pending' | 'paid' | 'rejected';
-  /** The UPI reference the school typed. */
+  /** The UPI reference the school typed, or Razorpay's payment id. */
   utr?: string;
+  /** Paid through Razorpay and confirmed automatically. */
+  online?: boolean;
   requested_by: string;
   requested_at: string;
   decided_at?: string;
@@ -175,6 +177,24 @@ export interface CallTopup {
   /** Copied when approved, so the invoice never changes afterwards. */
   seller?: { business_name: string; address: string; gstin?: string; sac_code?: string };
   buyer?: { name: string; contact: string; email: string };
+}
+
+/** One attempt to pay through Razorpay; its id is Razorpay's order id. */
+export interface OnlineOrder {
+  id: string;
+  school_id: string;
+  kind: 'topup' | 'bill';
+  /** The pack being bought, priced when the order was made. */
+  quote?: { minutes: number; rate_inr: number; subtotal_inr: number; gst_inr: number; total_inr: number };
+  bill_id?: string;
+  amount_paise: number;
+  status: 'created' | 'paid';
+  payment_id?: string;
+  paid_at?: string;
+  /** Payments that arrived but bought nothing: to be refunded. */
+  extra_payment_ids?: string[];
+  requested_by: string;
+  created_at: string;
 }
 
 export interface CallBillingPlan {

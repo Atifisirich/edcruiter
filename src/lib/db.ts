@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { CallBill, CallCharge, CallTopup, PlatformBilling, LeadList, PolicyChangeRequest, ScreeningCall, SupportMessage, StageAttempt, School, User, Account, Candidate, StageResult, ProctoringEvent, AuditLogEntry, HRPolicyDocument, RubricTemplate, QuestionnaireItem, StageKey, EvaluationRecord, PublicVacancy, AssessmentPack, WhatsAppMessageLog, MessagingConsent, MessageWindow, UploadOwner, DeletionRequest, ScheduledInterview, AvailabilitySlot, AppNotification } from './types';
+import { CallBill, CallCharge, CallTopup, PlatformBilling, OnlineOrder, LeadList, PolicyChangeRequest, ScreeningCall, SupportMessage, StageAttempt, School, User, Account, Candidate, StageResult, ProctoringEvent, AuditLogEntry, HRPolicyDocument, RubricTemplate, QuestionnaireItem, StageKey, EvaluationRecord, PublicVacancy, AssessmentPack, WhatsAppMessageLog, MessagingConsent, MessageWindow, UploadOwner, DeletionRequest, ScheduledInterview, AvailabilitySlot, AppNotification } from './types';
 import type { TeachingProfile } from './teachingProfile';
 import type { BankState } from './testBank';
 import { candidateMatchesIdentifier } from './candidateMatch';
@@ -38,6 +38,7 @@ interface DatabaseSchema {
   callBills?: CallBill[];
   callTopups?: CallTopup[];
   platformBilling?: PlatformBilling;
+  onlineOrders?: OnlineOrder[];
   leadLists?: LeadList[];
   supportMessages?: SupportMessage[];
   policyChanges?: PolicyChangeRequest[];
@@ -786,6 +787,28 @@ class DB {
     Object.assign(t, patch, { id: t.id, school_id: t.school_id });
     this.save();
     return t;
+  }
+
+  getOnlineOrders(): OnlineOrder[] {
+    return this.data.onlineOrders ?? [];
+  }
+
+  getOnlineOrder(id: string): OnlineOrder | undefined {
+    return (this.data.onlineOrders ?? []).find((o) => o.id === id);
+  }
+
+  addOnlineOrder(order: OnlineOrder): OnlineOrder {
+    (this.data.onlineOrders ??= []).push(order);
+    this.save();
+    return order;
+  }
+
+  updateOnlineOrder(id: string, patch: Partial<Pick<OnlineOrder, 'status' | 'payment_id' | 'paid_at' | 'extra_payment_ids'>>): OnlineOrder | undefined {
+    const order = this.getOnlineOrder(id);
+    if (!order) return undefined;
+    Object.assign(order, patch);
+    this.save();
+    return order;
   }
 
   getPlatformBilling(): PlatformBilling | undefined {

@@ -4,6 +4,7 @@ import { auditAsStaff, authErrorResponse, requireSchoolAccess, requireStaff } fr
 import { formatInr, parseBillingInput, planLabel } from '@/lib/callBilling';
 import { billingSummary, billPastCalls, claimPayment, markBill, rejectClaim, setBilling } from '@/lib/callBillingService';
 import { reminderFor, sendReminder } from '@/lib/callReminderService';
+import { onlinePayments } from '@/lib/onlinePaymentService';
 import { minutesLeft, payTo, platformBilling } from '@/lib/callTopupService';
 import { pricePerMinuteOf, sarvamEnv } from '@/lib/screeningCall';
 import { ensureRetrySweeper } from '@/lib/screeningCallService';
@@ -46,6 +47,7 @@ export async function GET(req: NextRequest) {
       price_per_min_inr: pricePerMinuteOf(school),
       mode: sarvamEnv() ? 'live' : 'demo',
       pay_to: payTo(),
+      online: onlinePayments(),
       gst: platformBilling().gst,
       ...summary,
     });

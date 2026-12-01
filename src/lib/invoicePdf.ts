@@ -50,7 +50,7 @@ export function invoicePdf(t: CallTopup): Promise<Uint8Array> {
     gst_inr: t.gst_inr,
     total_inr: t.total_inr,
     totalLabel: 'Total paid',
-    footer: [`Paid by UPI. Reference: ${t.utr ?? '-'}`],
+    footer: [`${t.online ? 'Paid online through Razorpay' : 'Paid by UPI'}. Reference: ${t.utr ?? '-'}`],
   });
 }
 

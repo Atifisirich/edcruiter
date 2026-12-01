@@ -97,12 +97,16 @@ function PaymentSettings() {
 
 export default function TopUpAdmin({ names, onChanged }: { names: Record<string, string>; onChanged: () => Promise<void> }) {
   const [topups, setTopups] = useState<CallTopup[]>([]);
+  const [refunds, setRefunds] = useState<{ payment_id: string; school_id: string; amount_inr: number }[]>([]);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
     const res = await fetch('/api/call-topups');
-    if (res.ok) setTopups((await res.json()).topups);
+    if (!res.ok) return;
+    const data = await res.json();
+    setTopups(data.topups);
+    setRefunds(data.refunds ?? []);
   }, []);
   useEffect(() => {
     const t = window.setTimeout(() => void load(), 0);
@@ -146,6 +150,14 @@ export default function TopUpAdmin({ names, onChanged }: { names: Record<string,
                 <button type="button" disabled={busy} onClick={() => void decide(t, false)} className={buttonClass('secondary', 'sm')}>Reject</button>
               </li>
             ))}
+          </ul>
+        </div>
+      )}
+      {refunds.length > 0 && (
+        <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-xs text-slate-700">
+          <h3 className="text-sm font-bold text-rose-900">Paid twice: refund these in Razorpay</h3>
+          <ul>
+            {refunds.map((r) => <li key={r.payment_id}>{names[r.school_id] ?? r.school_id} · {formatInr(r.amount_inr)} · {r.payment_id}</li>)}
           </ul>
         </div>
       )}

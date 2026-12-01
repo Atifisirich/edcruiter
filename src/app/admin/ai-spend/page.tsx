@@ -25,6 +25,7 @@ interface Spend {
   bills: SchoolBill[];
   charges: Charge[];
   pay_to: PayTo | null;
+  online: { test: boolean } | null;
   gst: PlatformBilling['gst'];
 }
 
@@ -153,7 +154,7 @@ export default function AiSpendPage() {
           <EmptyState Icon={ReceiptText} title="No bills yet" description={`Your first bill is raised on ${dayText(data.period.end, true)} if calls were charged before then.`} />
         ) : (
           <ul className="divide-y divide-slate-100">
-            {data.bills.map((b) => <BillRow key={b.id} schoolId={schoolId} bill={b} payTo={data.pay_to} onChanged={load} charges={data.charges.filter((c) => c.bill_id === b.id)} />)}
+            {data.bills.map((b) => <BillRow key={b.id} schoolId={schoolId} bill={b} payTo={data.pay_to} online={data.online} onChanged={load} charges={data.charges.filter((c) => c.bill_id === b.id)} />)}
           </ul>
         )}
       </Card>}

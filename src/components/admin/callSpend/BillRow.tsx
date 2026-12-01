@@ -7,6 +7,7 @@ import { Download } from 'lucide-react';
 import { Badge, buttonClass, inputClass } from '@/components/admin/ui';
 import { formatInr } from '@/lib/callBilling';
 import type { CallBill, CallBillLine, CallCharge } from '@/lib/types';
+import PayOnline from './PayOnline';
 import { dayText, downloadCsv, lengthText, periodText, timeText } from './format';
 
 export type Charge = CallCharge & { date: string; candidate_name: string };
@@ -81,8 +82,8 @@ function PayForm({ schoolId, bill, payTo, onPaid }: { schoolId: string; bill: Sc
   );
 }
 
-export default function BillRow({ schoolId, bill, charges, payTo, onChanged }: {
-  schoolId: string; bill: SchoolBill; charges: Charge[]; payTo: PayTo | null; onChanged: () => Promise<void>;
+export default function BillRow({ schoolId, bill, charges, payTo, online, onChanged }: {
+  schoolId: string; bill: SchoolBill; charges: Charge[]; payTo: PayTo | null; online: { test: boolean } | null; onChanged: () => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
   const [paying, setPaying] = useState(false);
@@ -106,7 +107,7 @@ export default function BillRow({ schoolId, bill, charges, payTo, onChanged }: {
             <Download className="h-3.5 w-3.5" /> Invoice
           </a>
         )}
-        {due && !bill.claim && payTo && (
+        {due && !bill.claim && (payTo || online) && (
           <button type="button" onClick={() => setPaying((v) => !v)} aria-expanded={paying} className={buttonClass('primary', 'sm')}>
             {paying ? 'Close' : 'Pay'}
           </button>
@@ -117,7 +118,12 @@ export default function BillRow({ schoolId, bill, charges, payTo, onChanged }: {
       </div>
       {due && bill.claim && <p className="mt-2 text-xs text-slate-500">You sent reference {bill.claim.utr}. We mark the bill paid once we see the money.</p>}
       {due && bill.claim_rejected && <p className="mt-2 text-xs font-semibold text-rose-700">Your last payment details were not accepted: {bill.claim_rejected}</p>}
-      {due && !payTo && <p className="mt-2 text-xs text-slate-500">Online payment is not set up yet. Contact Edcruiter to pay this bill.</p>}
+      {due && !payTo && !online && <p className="mt-2 text-xs text-slate-500">Online payment is not set up yet. Contact Edcruiter to pay this bill.</p>}
+      {paying && due && !bill.claim && online && (
+        <div className="mt-3 rounded-2xl border border-slate-200 p-4">
+          <PayOnline schoolId={schoolId} order={{ kind: 'bill', bill_id: bill.id }} amountInr={bill.total_inr} test={online.test} onPaid={onChanged} />
+        </div>
+      )}
       {paying && due && !bill.claim && payTo && <PayForm schoolId={schoolId} bill={bill} payTo={payTo} onPaid={async () => { setPaying(false); await onChanged(); }} />}
       {open && (
         <div className="mt-3 max-w-md rounded-xl border border-slate-200 bg-slate-50 p-4">
