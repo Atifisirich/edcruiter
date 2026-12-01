@@ -1,12 +1,14 @@
 /**
- * The invoice for a paid top-up, as a one-page PDF. Everything on it comes from
- * the top-up record, so downloading it again always gives the same invoice.
+ * Invoices as one-page PDFs, for a paid top-up or a cycle bill. The figures come
+ * from the saved record, so downloading again always gives the same invoice. An
+ * unpaid bill also shows how to pay it.
  */
 
 import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib';
 import { pdfSafe } from './profilePdf';
 import { GST_PERCENT } from './callTopups';
-import type { CallTopup } from './types';
+import { addDays } from './callBilling';
+import type { CallBill, CallBillInvoice, CallTopup, PlatformBilling } from './types';
 
 const INK = rgb(0.06, 0.09, 0.16);
 const MUTED = rgb(0.39, 0.45, 0.55);
@@ -18,7 +20,68 @@ const RIGHT = 547;
 // The built-in PDF fonts have no rupee sign.
 const rs = (n: number) => `Rs ${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-export async function invoicePdf(t: CallTopup): Promise<Uint8Array> {
+const dayOf = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric' });
+
+interface InvoiceData {
+  no: string;
+  date: string;
+  seller: CallBillInvoice['seller'];
+  buyer?: { name: string; contact: string; email: string };
+  items: { description: string; minutes: number; rate_inr: number; amount_inr: number }[];
+  note?: string;
+  subtotal_inr: number;
+  gst_inr: number;
+  total_inr: number;
+  totalLabel: string;
+  footer: string[];
+  qr?: string;
+}
+
+export function invoicePdf(t: CallTopup): Promise<Uint8Array> {
+  const seller = t.seller ?? { business_name: 'Edcruiter', address: '' };
+  return render({
+    no: t.invoice_no ?? '',
+    date: dayOf(t.decided_at ?? t.requested_at),
+    seller,
+    buyer: t.buyer,
+    items: [{ description: `AI calling minutes${seller.sac_code ? ` (SAC ${seller.sac_code})` : ''}`, minutes: t.minutes, rate_inr: t.rate_inr, amount_inr: t.minutes * t.rate_inr }],
+    note: t.list_rate_inr > t.rate_inr ? `Standard rate ${rs(t.list_rate_inr)} per minute. You save ${rs(t.minutes * (t.list_rate_inr - t.rate_inr))}.` : undefined,
+    subtotal_inr: t.subtotal_inr,
+    gst_inr: t.gst_inr,
+    total_inr: t.total_inr,
+    totalLabel: 'Total paid',
+    footer: [`Paid by UPI. Reference: ${t.utr ?? '-'}`],
+  });
+}
+
+export function billInvoicePdf(bill: CallBill, settings: PlatformBilling): Promise<Uint8Array> {
+  const inv = bill.invoice!;
+  const paid = bill.status === 'paid';
+  const sac = inv.seller.sac_code ? ` (SAC ${inv.seller.sac_code})` : '';
+  const short = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' });
+  const last = addDays(bill.period_end, -1);
+  return render({
+    no: inv.no,
+    date: dayOf(inv.issued_at),
+    seller: inv.seller,
+    buyer: inv.buyer,
+    items: bill.lines.map((l) => ({ description: `AI calling minutes${sac}`, minutes: l.minutes, rate_inr: l.rate_inr, amount_inr: l.amount_inr })),
+    note: `Answered AI phone calls from ${short(bill.period_start)} to ${short(last)}: ${bill.calls} ${bill.calls === 1 ? 'call' : 'calls'}. Bill ${bill.number}.`,
+    subtotal_inr: inv.subtotal_inr,
+    gst_inr: inv.gst_inr,
+    total_inr: inv.total_inr,
+    totalLabel: paid ? 'Total paid' : 'Amount due',
+    footer: paid
+      ? [`Paid${bill.paid_at ? ` on ${dayOf(bill.paid_at)}` : ''}.${bill.payment_note ? ` ${bill.payment_note}` : ''}`]
+      : [
+        settings.upi_id ? `Pay by UPI to ${settings.upi_id}.` : 'Please pay this amount.',
+        'After paying, open AI calling spend in Edcruiter and enter the UPI reference number.',
+      ],
+    qr: paid ? undefined : settings.qr_image,
+  });
+}
+
+async function render(d: InvoiceData): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -42,13 +105,12 @@ export async function invoicePdf(t: CallTopup): Promise<Uint8Array> {
   };
   const rule = () => page.drawLine({ start: { x: LEFT, y }, end: { x: RIGHT, y }, thickness: 1, color: RULE });
 
-  const seller = t.seller ?? { business_name: 'Edcruiter', address: '' };
-  const date = new Date(t.decided_at ?? t.requested_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric' });
+  const seller = d.seller;
 
-  draw(seller.gstin && t.gst_inr > 0 ? 'TAX INVOICE' : 'INVOICE', LEFT, { f: bold, size: 18, color: BRAND });
-  draw(t.invoice_no ?? '', RIGHT, { f: bold, size: 12, right: true });
+  draw(seller.gstin && d.gst_inr > 0 ? 'TAX INVOICE' : 'INVOICE', LEFT, { f: bold, size: 18, color: BRAND });
+  draw(d.no, RIGHT, { f: bold, size: 12, right: true });
   y -= 18;
-  draw(`Date: ${date}`, RIGHT, { right: true, color: MUTED });
+  draw(`Date: ${d.date}`, RIGHT, { right: true, color: MUTED });
   y -= 22;
 
   draw(seller.business_name, LEFT, { f: bold, size: 12 });
@@ -61,9 +123,9 @@ export async function invoicePdf(t: CallTopup): Promise<Uint8Array> {
 
   draw('Billed to', LEFT, { color: MUTED });
   y -= 15;
-  draw(t.buyer?.name ?? '', LEFT, { f: bold, size: 11 });
+  draw(d.buyer?.name ?? '', LEFT, { f: bold, size: 11 });
   y -= 14;
-  for (const line of [t.buyer?.contact, t.buyer?.email].filter(Boolean) as string[]) { draw(line, LEFT, { color: MUTED }); y -= 13; }
+  for (const line of [d.buyer?.contact, d.buyer?.email].filter(Boolean) as string[]) { draw(line, LEFT, { color: MUTED }); y -= 13; }
   y -= 18;
 
   rule();
@@ -75,14 +137,16 @@ export async function invoicePdf(t: CallTopup): Promise<Uint8Array> {
   y -= 8;
   rule();
   y -= 18;
-  const priced = t.minutes * t.rate_inr;
-  draw(`AI calling minutes${seller.sac_code ? ` (SAC ${seller.sac_code})` : ''}`, LEFT);
-  draw(t.minutes.toLocaleString('en-IN'), 360, { right: true });
-  draw(rs(t.rate_inr), 450, { right: true });
-  draw(rs(priced), RIGHT, { right: true });
-  if (t.list_rate_inr > t.rate_inr) {
+  for (const [i, item] of d.items.entries()) {
+    if (i) y -= 15;
+    draw(item.description, LEFT);
+    draw(item.minutes.toLocaleString('en-IN'), 360, { right: true });
+    draw(rs(item.rate_inr), 450, { right: true });
+    draw(rs(item.amount_inr), RIGHT, { right: true });
+  }
+  if (d.note) {
     y -= 15;
-    draw(`Standard rate ${rs(t.list_rate_inr)} per minute. You save ${rs(t.minutes * (t.list_rate_inr - t.rate_inr))}.`, LEFT, { color: MUTED });
+    draw(d.note, LEFT, { color: MUTED });
   }
   y -= 14;
   rule();
@@ -93,16 +157,27 @@ export async function invoicePdf(t: CallTopup): Promise<Uint8Array> {
     draw(value, RIGHT, { right: true, f: strong ? bold : font, size: strong ? 12 : 10 });
     y -= strong ? 20 : 16;
   };
-  if (t.gst_inr > 0) {
-    total('Taxable value', rs(t.subtotal_inr));
-    total(`GST ${GST_PERCENT}%`, rs(t.gst_inr));
+  if (d.gst_inr > 0) {
+    total('Taxable value', rs(d.subtotal_inr));
+    total(`GST ${GST_PERCENT}%`, rs(d.gst_inr));
   }
-  total('Total paid', rs(t.total_inr), true);
+  total(d.totalLabel, rs(d.total_inr), true);
 
   y -= 10;
-  draw(`Paid by UPI. Reference: ${t.utr ?? '-'}`, LEFT, { color: MUTED });
-  y -= 14;
-  draw('This is a computer-generated invoice.', LEFT, { color: MUTED });
+  for (const line of [...d.footer, 'This is a computer-generated invoice.']) {
+    draw(line, LEFT, { color: MUTED });
+    y -= 14;
+  }
+
+  if (d.qr) {
+    // pdf-lib reads PNG and JPEG only; a WebP code is left off and the UPI ID above still works.
+    const image = d.qr.startsWith('data:image/png') ? await pdf.embedPng(d.qr).catch(() => null)
+      : d.qr.startsWith('data:image/jpeg') ? await pdf.embedJpg(d.qr).catch(() => null) : null;
+    if (image) {
+      const size = image.scaleToFit(150, 150);
+      page.drawImage(image, { x: LEFT, y: y - size.height - 6, ...size });
+    }
+  }
 
   return pdf.save();
 }

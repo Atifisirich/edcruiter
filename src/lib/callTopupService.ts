@@ -4,12 +4,28 @@
  */
 
 import { db } from './db';
-import { cleanUtr, EMPTY_PLATFORM_BILLING, invoiceNumber, quote } from './callTopups';
+import { canTakePayments, cleanUtr, EMPTY_PLATFORM_BILLING, invoiceNumber, quote } from './callTopups';
 import { pricePerMinuteOf, STANDARD_PRICE_PER_MINUTE_INR } from './screeningCall';
 import { istDate } from './screeningFlow';
 import type { CallTopup, PlatformBilling, School } from './types';
 
 export const platformBilling = (): PlatformBilling => db.getPlatformBilling() ?? EMPTY_PLATFORM_BILLING;
+
+/** Where a school sends money, or null until the platform owner has set it up. */
+export function payTo() {
+  const s = platformBilling();
+  return canTakePayments(s) ? { business_name: s.business_name, upi_id: s.upi_id, qr_image: s.qr_image ?? null } : null;
+}
+
+/** Top-ups and cycle bills share one invoice series. */
+export const nextInvoiceNumber = (now: Date) => invoiceNumber(istDate(now), [
+  ...db.getCallTopups().map((t) => t.invoice_no ?? ''),
+  ...db.getCallBills().map((b) => b.invoice?.no ?? ''),
+]);
+
+/** One payment reference pays for one thing only. */
+export const referenceUsed = (utr: string) =>
+  db.getCallTopups().some((t) => t.utr === utr && t.status !== 'rejected') || db.getCallBills().some((b) => b.claim?.utr === utr);
 
 export function minutesLeft(schoolId: string): number {
   db.syncCallCharges(schoolId);
@@ -36,7 +52,7 @@ export function requestTopup(school: School, input: { minutes: unknown; utr: unk
   const utr = cleanUtr(input.utr);
   if (!utr) return { ok: false, error: 'Enter the UPI reference number from your payment app (10 to 30 letters and numbers).' };
   // One payment can only ever buy one pack.
-  if (db.getCallTopups().some((t) => t.utr === utr && t.status !== 'rejected')) return { ok: false, error: 'That reference number has already been used.' };
+  if (referenceUsed(utr)) return { ok: false, error: 'That reference number has already been used.' };
   const topup = db.addCallTopup({
     id: newId(), school_id: school.id, source: 'purchase', status: 'pending', utr,
     list_rate_inr: STANDARD_PRICE_PER_MINUTE_INR,
@@ -61,7 +77,7 @@ export function decideTopup(schoolId: string, id: string, approve: boolean, note
     topup: db.updateCallTopup(schoolId, id, {
       status: 'paid',
       ...decided,
-      invoice_no: invoiceNumber(istDate(now), db.getCallTopups().map((t) => t.invoice_no ?? '')),
+      invoice_no: nextInvoiceNumber(now),
       seller: { business_name: s.business_name, address: s.address, gstin: s.gstin, sac_code: s.sac_code },
       buyer: { name: school.name, contact: school.primary_contact?.name ?? '', email: school.primary_contact?.email ?? '' },
     })!,

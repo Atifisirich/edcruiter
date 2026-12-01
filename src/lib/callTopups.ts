@@ -6,13 +6,14 @@
  */
 
 import { money } from './callBilling';
+import { COMPANY } from './company';
 import type { PlatformBilling } from './types';
 
 export const DEFAULT_PACKS = [500, 1000, 2000, 5000];
 export const GST_PERCENT = 18;
 const MAX_QR_CHARS = 700_000;
 
-export const EMPTY_PLATFORM_BILLING: PlatformBilling = { business_name: '', address: '', gst: 'none', upi_id: '', packs: DEFAULT_PACKS };
+export const EMPTY_PLATFORM_BILLING: PlatformBilling = { business_name: '', address: '', gstin: COMPANY.gstin, gst: 'added', upi_id: '', packs: DEFAULT_PACKS };
 
 export interface Quote {
   minutes: number;
@@ -22,11 +23,19 @@ export interface Quote {
   total_inr: number;
 }
 
-export function quote(minutes: number, rate: number, gst: PlatformBilling['gst']): Quote {
-  const priced = money(minutes * rate);
+/** Splits a priced amount into taxable value, GST and what is payable. */
+export function gstSplit(priced: number, gst: PlatformBilling['gst']) {
   const gst_inr = gst === 'added' ? money(priced * GST_PERCENT / 100) : gst === 'included' ? money(priced - priced / (1 + GST_PERCENT / 100)) : 0;
   const total_inr = gst === 'added' ? money(priced + gst_inr) : priced;
-  return { minutes, rate_inr: rate, subtotal_inr: money(total_inr - gst_inr), gst_inr, total_inr };
+  return { subtotal_inr: money(total_inr - gst_inr), gst_inr, total_inr };
+}
+
+/** What to say after a rate, so nobody takes it for the amount payable. */
+export const gstNote = (gst: PlatformBilling['gst'] = 'added') =>
+  gst === 'added' ? ` + ${GST_PERCENT}% GST` : gst === 'included' ? ' (GST included)' : '';
+
+export function quote(minutes: number, rate: number, gst: PlatformBilling['gst']): Quote {
+  return { minutes, rate_inr: rate, ...gstSplit(money(minutes * rate), gst) };
 }
 
 /** Schools can pay once there is somewhere to send the money and a name for the invoice. */

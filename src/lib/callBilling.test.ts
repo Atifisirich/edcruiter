@@ -124,6 +124,7 @@ describe('raising bills', () => {
   it('marks a bill paid and takes it off what is owed', () => {
     const [bill] = db.getCallBills('s_bill');
     service.markBill('s_bill', bill.id, true, 'UPI 123', at('2026-12-02'));
-    expect(service.billingSummary('s_bill', at('2026-12-02')).due_inr).toBe(27);
+    // ₹27 still owed, plus 18% GST.
+    expect(service.billingSummary('s_bill', at('2026-12-02')).due_inr).toBe(31.86);
   });
 });

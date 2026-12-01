@@ -9,7 +9,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
 import { Badge, Card, CardHeader, buttonClass, inputClass } from '@/components/admin/ui';
 import { formatInr } from '@/lib/callBilling';
-import type { Quote } from '@/lib/callTopups';
+import { gstNote, type Quote } from '@/lib/callTopups';
 import type { CallTopup } from '@/lib/types';
 import { timeText } from './format';
 
@@ -87,6 +87,7 @@ export default function TopUpPanel({ schoolId }: { schoolId: string }) {
           <p className="flex items-baseline gap-2">
             {discount > 0 && <s className="text-lg text-slate-400">{formatInr(data.list_rate_inr)}</s>}
             <span className="text-3xl font-bold tracking-tight text-slate-900">{formatInr(data.rate_inr)}</span>
+            {data.gst !== 'none' && <span className="text-sm font-semibold text-slate-500">{gstNote(data.gst)}</span>}
             {discount > 0 && <Badge tone="emerald">{discount}% off</Badge>}
           </p>
         </div>

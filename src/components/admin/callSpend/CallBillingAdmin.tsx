@@ -24,7 +24,9 @@ interface Row {
   period: { start: string; end: string };
   current: { calls: number; minutes: number; amount_inr: number };
   due_inr: number;
-  bills: CallBill[];
+  bills: (CallBill & { total_inr: number })[];
+  unbilled_free: { calls: number; minutes: number; amount_inr: number };
+  reminded_at: string | null;
 }
 
 type Choice = '7' | '14' | 'month' | 'custom';
@@ -85,15 +87,54 @@ function SchoolBilling({ row, onChanged }: { row: Row; onChanged: () => Promise<
     }, 'Saved.');
   };
 
-  const mark = (bill: CallBill, paid: boolean) => {
+  const mark = (bill: Row['bills'][number], paid: boolean) => {
     let note = '';
     if (paid) {
-      const typed = window.prompt(`Mark ${bill.number} (${formatInr(bill.amount_inr)}) as paid. Payment reference (optional):`, '');
+      const typed = window.prompt(`Mark ${bill.number} (${formatInr(bill.total_inr)}) as paid. Payment reference (optional):`, bill.claim ? `Ref ${bill.claim.utr}` : '');
       if (typed === null) return;
       note = typed;
     } else if (!window.confirm(`Mark ${bill.number} as not paid?`)) return;
     void run(() => send('PATCH', row.id, { bill_id: bill.id, paid, note }), paid ? 'Marked paid.' : 'Marked not paid.');
   };
+
+  const remind = () => {
+    const message = window.prompt(`Email ${row.name}'s admins and show a notice in their dashboard until they have paid. Add a line (optional):`, '');
+    if (message === null) return;
+    setBusy(true);
+    setMessage(null);
+    void (async () => {
+      try {
+        const res = await fetch(`/api/call-billing?school_id=${row.id}`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ remind: true, message }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Could not send the reminder.');
+        await onChanged();
+        setMessage(data.emailed > 0
+          ? { ok: true, text: `Reminder sent: ${data.emailed} email(s) and a dashboard notice.` }
+          : { ok: false, text: 'The dashboard notice is on, but no email could be sent.' });
+      } catch (err) {
+        setMessage({ ok: false, text: err instanceof Error ? err.message : 'Could not send the reminder.' });
+      } finally {
+        setBusy(false);
+      }
+    })();
+  };
+
+  const billPast = () => {
+    const f = row.unbilled_free;
+    if (!window.confirm(`Bill ${row.name} for ${f.calls} earlier calls (${f.minutes} minutes, ${formatInr(f.amount_inr)}) that are free right now? The school will see this bill as money to pay.`)) return;
+    void run(() => send('PATCH', row.id, { bill_past_calls: true }), 'Bill raised.');
+  };
+
+  const reject = (bill: CallBill) => {
+    const note = window.prompt('Why is it not accepted? The school sees this.', 'Payment not received');
+    if (note === null) return;
+    void run(() => send('PATCH', row.id, { bill_id: bill.id, reject_claim: true, note }), 'Payment details rejected.');
+  };
+
+  const owes = row.due_inr > 0 || (row.payment_mode === 'prepaid' && row.minutes_left <= 0);
+  const claimed = row.bills.filter((b) => b.status === 'due' && b.claim).length;
 
   return (
     <li className="space-y-3 py-4">
@@ -112,7 +153,7 @@ function SchoolBilling({ row, onChanged }: { row: Row; onChanged: () => Promise<
 
       <form onSubmit={save} className="flex flex-wrap items-end gap-3">
         <label className={label}>
-          Price per minute (₹){!row.custom_price && <span className="sr-only">, standard rate</span>}
+          Price per minute before GST (₹){!row.custom_price && <span className="sr-only">, standard rate</span>}
           <input type="number" min={0} max={1000} step="0.01" required value={price} onChange={(e) => setPrice(e.target.value)} className={`${inputClass} !w-32`} />
         </label>
         <label className={label}>
@@ -145,22 +186,31 @@ function SchoolBilling({ row, onChanged }: { row: Row; onChanged: () => Promise<
         <button type="submit" disabled={busy} className={buttonClass('primary', 'sm')}>{busy ? 'Saving…' : 'Save'}</button>
         {row.payment_mode === 'prepaid' && <button type="button" onClick={give} disabled={busy} className={buttonClass('secondary', 'sm')}>Add minutes</button>}
         <button type="button" onClick={() => setShowBills((v) => !v)} aria-expanded={showBills} className={buttonClass('secondary', 'sm')}>
-          Bills ({row.bills.length})
+          Bills ({row.bills.length}){claimed > 0 && ` · ${claimed} to confirm`}
         </button>
+        {owes && <button type="button" onClick={remind} disabled={busy} className={buttonClass('secondary', 'sm')}>Send payment reminder</button>}
+        {row.unbilled_free.calls > 0 && <button type="button" onClick={billPast} disabled={busy} className={buttonClass('secondary', 'sm')}>
+          Bill earlier calls ({formatInr(row.unbilled_free.amount_inr)})
+        </button>}
         {message && <span role="status" className={`text-xs font-semibold ${message.ok ? 'text-emerald-700' : 'text-rose-700'}`}>{message.text}</span>}
       </form>
+      {owes && row.reminded_at && <p className="text-xs text-slate-500">Last reminder sent {dayText(row.reminded_at.slice(0, 10))}.</p>}
 
       {showBills && (
         row.bills.length === 0 ? <p className="text-xs text-slate-500">No bills yet.</p> : (
           <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 px-3">
+            {row.bills.some((b) => !b.invoice) && <li className="py-2 text-xs text-amber-700">Fill in the business name under Payment and invoice settings to create the invoices.</li>}
             {row.bills.map((b) => (
               <li key={b.id} className="flex flex-wrap items-center gap-3 py-2.5 text-xs text-slate-600">
                 <span className="min-w-0 flex-1">
                   <strong className="text-slate-900">{periodText(b.period_start, b.period_end)}</strong> · {b.number} · {b.minutes} min
                   {b.payment_note && ` · ${b.payment_note}`}
+                  {b.status === 'due' && b.claim && <> · <strong className="text-slate-900">Says paid, ref {b.claim.utr}</strong></>}
                 </span>
-                <span className="text-sm font-bold text-slate-900 tabular-nums">{formatInr(b.amount_inr)}</span>
+                <span className="text-sm font-bold text-slate-900 tabular-nums">{formatInr(b.total_inr)}</span>
                 <Badge tone={b.status === 'paid' ? 'emerald' : 'amber'}>{b.status === 'paid' ? 'Paid' : 'To be paid'}</Badge>
+                {b.invoice && <a href={`/api/call-billing/invoice?school_id=${row.id}&id=${b.id}`} className={buttonClass('secondary', 'sm')}>Invoice</a>}
+                {b.status === 'due' && b.claim && <button type="button" disabled={busy} onClick={() => reject(b)} className={buttonClass('secondary', 'sm')}>Not received</button>}
                 <button type="button" disabled={busy} onClick={() => mark(b, b.status !== 'paid')} className={buttonClass('secondary', 'sm')}>
                   {b.status === 'paid' ? 'Undo' : 'Mark paid'}
                 </button>
@@ -201,7 +251,7 @@ export default function CallBillingAdmin() {
       </h2>
       <TopUpAdmin names={Object.fromEntries((rows ?? []).map((r) => [r.id, r.name]))} onChanged={load} />
       <p className="text-xs text-slate-500">
-        Every school sees the standard ₹8 a minute and pays the price you set here. Nothing is charged until you choose how a school pays;
+        Every school sees the standard ₹8 a minute plus 18% GST and pays the price you set here, plus GST. Nothing is charged until you choose how a school pays;
         calls made before that are free. A prepaid school&apos;s calls pause when its minutes run out.
       </p>
       {error && <p className="text-sm text-rose-700">{error}</p>}

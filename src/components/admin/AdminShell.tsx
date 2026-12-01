@@ -7,6 +7,7 @@ import { usePathname } from 'next/navigation';
 import { Activity, Briefcase, CalendarCheck2, CheckCircle2, ClipboardCheck, ChevronDown, CloudUpload, FileCheck2, LayoutDashboard, LogOut, Menu, MessageSquare, PhoneCall, Plus, Settings, ShieldCheck, TriangleAlert, UserPlus, Users, UsersRound, X, XCircle, Globe, LifeBuoy, BarChart3, Wallet, FileText, ReceiptIndianRupee } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import BrandMark from '@/components/shared/BrandMark';
+import PaymentReminder from '@/components/admin/callSpend/PaymentReminder';
 import AIJobGeneratorModal from '@/components/admin/AIJobGeneratorModal';
 import ExcelCandidateUploaderModal from '@/components/admin/ExcelCandidateUploaderModal';
 import AddCandidateModal from '@/components/admin/AddCandidateModal';
@@ -349,6 +350,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                 </div>
               </div>
             )}
+            {user?.role === 'SCHOOL_ADMIN' && <PaymentReminder schoolId={schoolId} />}
             {children}
           </main>
         </div>

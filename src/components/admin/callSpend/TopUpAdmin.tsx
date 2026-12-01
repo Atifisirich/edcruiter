@@ -5,6 +5,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { buttonClass, inputClass } from '@/components/admin/ui';
 import { formatInr } from '@/lib/callBilling';
+import { COMPANY, SUPPORT_PHONE } from '@/lib/company';
 import type { CallTopup, PlatformBilling } from '@/lib/types';
 import { timeText } from './format';
 
@@ -13,12 +14,22 @@ const label = 'flex flex-col gap-1 text-xs font-semibold text-slate-600';
 function PaymentSettings() {
   const [s, setS] = useState<PlatformBilling | null>(null);
   const [packs, setPacks] = useState('');
+  const [unsaved, setUnsaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     void fetch('/api/platform-billing').then((r) => (r.ok ? r.json() : null)).then((d) => {
-      if (d) { setS(d.settings); setPacks(d.settings.packs.join(', ')); }
+      if (!d) return;
+      // Nothing saved yet: offer the company's own details. They count only once saved.
+      setS(d.settings.business_name ? d.settings : {
+        ...d.settings,
+        business_name: `Edcruiter (a unit of ${COMPANY.legalName})`,
+        address: `${COMPANY.address}. CIN: ${COMPANY.cin}. Phone: ${SUPPORT_PHONE}`,
+        gstin: COMPANY.gstin,
+      });
+      setUnsaved(!d.settings.business_name);
+      setPacks(d.settings.packs.join(', '));
     });
   }, []);
   if (!s) return null;
@@ -40,15 +51,16 @@ function PaymentSettings() {
       body: JSON.stringify({ ...s, packs: packs.split(/[,\s]+/).filter(Boolean).map(Number) }),
     });
     const d = await res.json().catch(() => ({}));
-    if (res.ok) { setS(d.settings); setPacks(d.settings.packs.join(', ')); }
+    if (res.ok) { setS(d.settings); setPacks(d.settings.packs.join(', ')); setUnsaved(false); }
     setMessage(res.ok ? { ok: true, text: 'Saved.' } : { ok: false, text: d.error || 'Could not save.' });
     setBusy(false);
   };
 
   return (
-    <details className="rounded-xl border border-slate-200 p-3" open={!s.business_name}>
+    <details className="rounded-xl border border-slate-200 p-3" open={unsaved || !s.business_name}>
       <summary className="cursor-pointer text-sm font-bold text-slate-900">Payment and invoice settings</summary>
       <form onSubmit={save} className="mt-3 grid gap-3 sm:grid-cols-2">
+        {unsaved && <p className="text-xs font-semibold text-amber-700 sm:col-span-2">Filled in from your company details and not saved yet. GST is set to add 18% on top. Add your UPI ID or QR, then save.</p>}
         <label className={label}>Business name on invoices<input value={s.business_name} onChange={(e) => patch({ business_name: e.target.value })} className={inputClass} /></label>
         <label className={label}>UPI ID<input value={s.upi_id} onChange={(e) => patch({ upi_id: e.target.value })} placeholder="name@bank" className={inputClass} /></label>
         <label className={`${label} sm:col-span-2`}>Business address<input value={s.address} onChange={(e) => patch({ address: e.target.value })} className={inputClass} /></label>

@@ -3,6 +3,7 @@ import { db } from '@/lib/db';
 import { auditAsStaff, authErrorResponse, requireSchoolAccess } from '@/lib/auth';
 import { pricePerMinuteOf, parseScreeningSettings, sarvamEnv, screeningSettingsOf } from '@/lib/screeningCall';
 import { callUsageThisMonth, ensureRetrySweeper } from '@/lib/screeningCallService';
+import { platformBilling } from '@/lib/callTopupService';
 import type { School } from '@/lib/types';
 
 /**
@@ -21,6 +22,7 @@ export async function GET(req: NextRequest) {
       settings: screeningSettingsOf(school),
       custom: !!school?.screening_call,
       price_per_min_inr: pricePerMinuteOf(school),
+      gst: platformBilling().gst,
       owner_cap_inr: school?.screening_call_owner_cap_inr || 0,
       is_owner: ctx.isSuperAdmin,
       subjects: school?.subjects ?? [],

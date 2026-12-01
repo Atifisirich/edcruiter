@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 
 export default function TermsPage() {
   return (
-    <LegalDocument title="Terms of Service" updated="27 August 2026">
+    <LegalDocument title="Terms of Service" updated="1 December 2026">
       <p>
         These terms govern use of Edcruiter’s website and software. By creating an account, signing in
         with Google, applying for a role, or administering a school workspace, you agree to them.
@@ -61,26 +61,33 @@ export default function TermsPage() {
         Google user data is used only as disclosed there and in line with Google’s Limited Use rules.
       </p>
 
-      <h2>7. Availability and liability</h2>
+      <h2>7. Payments</h2>
+      <p>
+        Prices are on our <Link href="/pricing">Pricing</Link> page or in your school’s quote. AI calls are paid
+        in advance as minute packs or billed after use. Cancellations and refunds follow our{' '}
+        <Link href="/refunds">Refunds and Cancellation</Link> policy.
+      </p>
+
+      <h2>8. Availability and liability</h2>
       <p>
         We aim for reliable uptime but do not warrant uninterrupted service. To the extent permitted by
         Indian law, Edcruiter is not liable for hiring outcomes, school decisions, or indirect losses.
         Nothing in these terms limits liability that cannot be limited by law.
       </p>
 
-      <h2>8. Termination</h2>
+      <h2>9. Termination</h2>
       <p>
         You may stop using Edcruiter and request deletion via <Link href="/data-deletion">Data deletion</Link>.
         We may suspend accounts that violate these terms or create security risk.
       </p>
 
-      <h2>9. Governing law</h2>
+      <h2>10. Governing law</h2>
       <p>
         These terms are governed by the laws of India. Courts in India have exclusive jurisdiction,
         except where mandatory consumer protections apply.
       </p>
 
-      <h2>10. Contact</h2>
+      <h2>11. Contact</h2>
       <p>
         <a href="mailto:privacy@edcruiter.com">privacy@edcruiter.com</a>
       </p>

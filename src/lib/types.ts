@@ -224,6 +224,24 @@ export interface CallBill {
   status: 'due' | 'paid';
   paid_at?: string;
   payment_note?: string;
+  /** Raised by the platform owner for earlier calls, outside the billing cycles. */
+  past?: boolean;
+  /** Fixed the first time the invoice is made; it never changes afterwards. */
+  invoice?: CallBillInvoice;
+  /** The school says it has paid; waiting for the platform owner to confirm. */
+  claim?: { utr: string; by: string; at: string };
+  /** Why the last "I have paid" was not accepted. */
+  claim_rejected?: string;
+}
+
+export interface CallBillInvoice {
+  no: string;
+  issued_at: string;
+  subtotal_inr: number;
+  gst_inr: number;
+  total_inr: number;
+  seller: { business_name: string; address: string; gstin?: string; sac_code?: string };
+  buyer: { name: string; contact: string; email: string };
 }
 
 export interface School {
@@ -275,6 +293,8 @@ export interface School {
   call_billing?: CallBillingPlan;
   /** How the school pays for AI calls, set by the platform owner. Absent: not set up, so nothing is billed or blocked. */
   call_payment_mode?: CallPaymentMode;
+  /** The platform owner's last "please pay" reminder. Shown to the school only while something is owed. */
+  payment_reminder?: { sent_at: string; by: string; message?: string };
   /** Bookkeeping for the call automation, so a summary or an alert goes out once. */
   screening_call_state?: { digest_on?: string; cap_alert_month?: string };
   /** Screening setups HR saved to reuse on the next lead list. */

@@ -1,5 +1,6 @@
 'use client';
 
+import { gstNote } from '@/lib/callTopups';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight, Bell, CalendarClock, CheckCircle2, Clock, Copy, FlaskConical, ListChecks, Mail, PhoneCall,
@@ -21,6 +22,7 @@ import type { ScreeningAction, ScreeningGroup, ScreeningQuestionSet, ScreeningRu
 type Loaded = {
   settings: FullScreeningSettings;
   price_per_min_inr: number;
+  gst?: 'none' | 'added' | 'included';
   owner_cap_inr: number;
   is_owner: boolean;
   subjects: string[];
@@ -176,8 +178,8 @@ export default function ScreeningCallSettingsCard() {
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-sm">
           <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
             <p className="text-xs text-slate-500">Price</p>
-            <p className="font-bold text-slate-900">₹{data.price_per_min_inr} per minute</p>
-            <p className="text-[11px] text-slate-500">Each started minute of an answered call. Unanswered or busy calls are free. A 3-minute call is ₹{data.price_per_min_inr * 3}.</p>
+            <p className="font-bold text-slate-900">₹{data.price_per_min_inr} per minute{gstNote(data.gst)}</p>
+            <p className="text-[11px] text-slate-500">Each started minute of an answered call. Unanswered or busy calls are free. A 3-minute call is ₹{data.price_per_min_inr * 3}{gstNote(data.gst)}.</p>
           </div>
           <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
             <p className="text-xs text-slate-500">This month</p>

@@ -1,5 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
+import CompanyLine from './CompanyLine';
 
 export function LegalDocument({
   title,
@@ -17,6 +18,7 @@ export function LegalDocument({
         <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900">{title}</h1>
         <p className="mt-2 text-sm text-slate-500">Last updated: {updated}</p>
         <div className="mt-8 space-y-6 text-sm leading-relaxed text-slate-700 [&_h2]:text-lg [&_h2]:font-extrabold [&_h2]:text-slate-900 [&_h2]:pt-4 [&_h3]:font-bold [&_h3]:text-slate-900 [&_ul]:list-disc [&_ul]:pl-5 [&_ul]:space-y-1.5 [&_a]:text-indigo-600 [&_a]:font-semibold">
+          <CompanyLine />
           {children}
         </div>
         <p className="mt-12 text-xs text-slate-400">

@@ -4,6 +4,8 @@ import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import BrandMark from '@/components/shared/BrandMark';
+import CompanyLine from '@/components/legal/CompanyLine';
+import { SUPPORT_PHONE, SUPPORT_TEL } from '@/lib/company';
 import { Sparkles, CheckCircle2 } from 'lucide-react';
 
 export default function Footer() {
@@ -81,7 +83,7 @@ export default function Footer() {
             </div>
             <div className="text-[11px] text-slate-400 space-y-1">
               <div>
-                <a href="tel:+916309589438" className="hover:text-indigo-600">+91 63095 89438</a>
+                <a href={`tel:${SUPPORT_TEL}`} className="hover:text-indigo-600">{SUPPORT_PHONE}</a>
               </div>
               <div>
                 <a href="mailto:info@edcruiter.com" className="hover:text-indigo-600">info@edcruiter.com</a>
@@ -92,10 +94,15 @@ export default function Footer() {
         </div>
 
         <div className="pt-8 mt-12 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-slate-500">
-          <div>© 2026 Edcruiter AI Inc. All rights reserved. Built for K-12 Schools &amp; Educational Trusts.</div>
+          <div>
+            <p>© 2026 Edcruiter. All rights reserved. Built for K-12 Schools &amp; Educational Trusts.</p>
+            <CompanyLine className="mt-1 text-xs" />
+          </div>
           <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
             <Link href="/privacy" className="hover:text-slate-900">Privacy Policy</Link>
             <Link href="/terms" className="hover:text-slate-900">Terms of Service</Link>
+            <Link href="/pricing" className="hover:text-slate-900">Pricing</Link>
+            <Link href="/refunds" className="hover:text-slate-900">Refunds</Link>
             <Link href="/security" className="hover:text-slate-900">Security</Link>
             <Link href="/data-deletion" className="hover:text-slate-900">Delete my data</Link>
             <Link href="/safeguarding" className="hover:text-slate-900">Child Safeguarding</Link>

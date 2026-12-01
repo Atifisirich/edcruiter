@@ -18,6 +18,8 @@ const PAGES: { path: string; priority: number }[] = [
   { path: '/safeguarding', priority: 0.5 },
   { path: '/privacy', priority: 0.4 },
   { path: '/terms', priority: 0.4 },
+  { path: '/pricing', priority: 0.5 },
+  { path: '/refunds', priority: 0.4 },
   { path: '/data-deletion', priority: 0.3 },
 ];
 

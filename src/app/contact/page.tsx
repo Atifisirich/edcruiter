@@ -2,10 +2,12 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import CompanyLine from '@/components/legal/CompanyLine';
+import { SUPPORT_PHONE, SUPPORT_TEL } from '@/lib/company';
 import { Mail, Phone, CalendarDays, ArrowRight, Building2, CheckCircle2 } from 'lucide-react';
 
-const PHONE_DISPLAY = '+91 63095 89438';
-const PHONE_TEL = '+916309589438';
+const PHONE_DISPLAY = SUPPORT_PHONE;
+const PHONE_TEL = SUPPORT_TEL;
 const EMAIL = 'info@edcruiter.com';
 
 export default function ContactPage() {
@@ -196,13 +198,15 @@ export default function ContactPage() {
           )}
         </div>
 
+        <CompanyLine className="text-center text-sm text-slate-600" />
+
         <p className="text-center text-xs text-slate-500">
           Prefer reading first?{' '}
           <Link href="/about" className="text-indigo-600 font-semibold hover:underline">
             About Edcruiter
           </Link>
           {' · '}
-          <a href="tel:+916309589438" className="text-indigo-600 font-semibold hover:underline">
+          <a href={`tel:${SUPPORT_TEL}`} className="text-indigo-600 font-semibold hover:underline">
             Call for a quote
           </a>
         </p>

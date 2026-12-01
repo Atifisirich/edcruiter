@@ -747,20 +747,20 @@ class DB {
     this.save();
   }
 
-  getCallBills(schoolId: string): CallBill[] {
-    return (this.data.callBills ?? []).filter((b) => b.school_id === schoolId);
+  getCallBills(schoolId?: string): CallBill[] {
+    return (this.data.callBills ?? []).filter((b) => !schoolId || b.school_id === schoolId);
   }
 
   /** Saves a bill and marks its charges as billed, together. */
   addCallBill(bill: CallBill, callIds: string[]): CallBill {
     (this.data.callBills ??= []).push(bill);
     const ids = new Set(callIds);
-    for (const c of this.data.callCharges ?? []) if (c.school_id === bill.school_id && ids.has(c.call_id)) c.bill_id = bill.id;
+    for (const c of this.data.callCharges ?? []) if (c.school_id === bill.school_id && ids.has(c.call_id)) Object.assign(c, { bill_id: bill.id, pay: 'postpaid' });
     this.save();
     return bill;
   }
 
-  updateCallBill(schoolId: string, id: string, patch: Partial<Pick<CallBill, 'status' | 'paid_at' | 'payment_note'>>): CallBill | undefined {
+  updateCallBill(schoolId: string, id: string, patch: Partial<Pick<CallBill, 'status' | 'paid_at' | 'payment_note' | 'invoice' | 'claim' | 'claim_rejected'>>): CallBill | undefined {
     const bill = (this.data.callBills ?? []).find((b) => b.school_id === schoolId && b.id === id);
     if (!bill) return undefined;
     Object.assign(bill, patch);

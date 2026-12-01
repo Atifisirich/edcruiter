@@ -3,14 +3,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CalendarClock, Clock, Download, IndianRupee, PhoneCall, ReceiptText } from 'lucide-react';
 import { useAdmin } from '@/components/admin/adminContext';
-import { Badge, Card, CardHeader, EmptyState, PageHeader, StatCard, buttonClass, selectClass } from '@/components/admin/ui';
+import { Card, CardHeader, EmptyState, PageHeader, StatCard, buttonClass, selectClass } from '@/components/admin/ui';
 import DailySpendChart, { type DaySpend } from '@/components/admin/callSpend/DailySpendChart';
 import TopUpPanel from '@/components/admin/callSpend/TopUpPanel';
-import { dayText, downloadCsv, lengthText, periodText, timeText } from '@/components/admin/callSpend/format';
+import BillRow, { callsText, csvOf, Working, type Charge, type PayTo, type SchoolBill } from '@/components/admin/callSpend/BillRow';
+import { dayText, lengthText, periodText, timeText } from '@/components/admin/callSpend/format';
 import { addDays, formatInr, money, planLabel } from '@/lib/callBilling';
-import type { CallBill, CallBillingPlan, CallBillLine, CallCharge } from '@/lib/types';
-
-type Charge = CallCharge & { date: string; candidate_name: string };
+import { gstNote } from '@/lib/callTopups';
+import type { CallBillingPlan, CallBillLine, PlatformBilling } from '@/lib/types';
 
 interface Spend {
   school_name: string;
@@ -22,12 +22,16 @@ interface Spend {
   period: { start: string; end: string };
   current: { calls: number; minutes: number; amount_inr: number; lines: CallBillLine[] };
   due_inr: number;
-  bills: CallBill[];
+  bills: SchoolBill[];
   charges: Charge[];
+  pay_to: PayTo | null;
+  gst: PlatformBilling['gst'];
 }
 
 const RANGES = [
   { key: 'cycle', label: 'This cycle' },
+  { key: 'month', label: 'This month' },
+  { key: 'last_month', label: 'Last month' },
   { key: '30', label: 'Last 30 days' },
   { key: '90', label: 'Last 90 days' },
 ] as const;
@@ -38,7 +42,17 @@ const th = 'px-3 py-2 text-left text-xs font-semibold text-slate-500 whitespace-
 const td = 'px-3 py-2.5 text-sm text-slate-700 whitespace-nowrap';
 const num = 'text-right tabular-nums';
 
-const callsText = (n: number) => `${n} ${n === 1 ? 'call' : 'calls'}`;
+/** First and last day (India dates) of what is being shown. */
+function rangeDates(key: RangeKey, today: string, cycleStart: string): { from: string; to: string } {
+  const monthStart = `${today.slice(0, 7)}-01`;
+  if (key === 'cycle') return { from: cycleStart, to: today };
+  if (key === 'month') return { from: monthStart, to: today };
+  if (key === 'last_month') {
+    const to = addDays(monthStart, -1);
+    return { from: `${to.slice(0, 7)}-01`, to };
+  }
+  return { from: addDays(today, 1 - Number(key)), to: today };
+}
 
 function daysBetween(from: string, to: string, charges: Charge[]): DaySpend[] {
   const days: DaySpend[] = [];
@@ -54,62 +68,11 @@ function daysBetween(from: string, to: string, charges: Charge[]): DaySpend[] {
   return days;
 }
 
-function csvOf(name: string, charges: Charge[]) {
-  downloadCsv(name, [
-    ['Date and time (IST)', 'Candidate', 'Call length', 'Billed minutes', 'Rate per minute (INR)', 'Amount (INR)'],
-    ...charges.map((c) => [timeText(c.at), c.candidate_name, lengthText(c.duration_sec), c.minutes, c.rate_inr, c.amount_inr]),
-  ]);
-}
-
-/** The minutes × rate working, one line for each rate that applied. */
-function Working({ lines }: { lines: CallBillLine[] }) {
-  return (
-    <ul className="space-y-1 text-sm text-slate-700 tabular-nums">
-      {lines.map((l) => (
-        <li key={l.rate_inr} className="flex justify-between gap-4">
-          <span>{l.minutes} min × {formatInr(l.rate_inr)} ({callsText(l.calls)})</span>
-          <span className="font-semibold">{formatInr(l.amount_inr)}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function BillRow({ bill, charges }: { bill: CallBill; charges: Charge[] }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <li className="py-3">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-slate-900">{periodText(bill.period_start, bill.period_end)}</p>
-          <p className="text-xs text-slate-500">{bill.number} · {callsText(bill.calls)} · {bill.minutes} min</p>
-        </div>
-        <p className="text-base font-bold text-slate-900 tabular-nums">{formatInr(bill.amount_inr)}</p>
-        {bill.status === 'paid'
-          ? <Badge tone="emerald">Paid{bill.paid_at ? ` ${new Date(bill.paid_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' })}` : ''}</Badge>
-          : <Badge tone="amber">To be paid</Badge>}
-        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className={buttonClass('ghost', 'sm')}>
-          {open ? 'Hide' : 'Details'}
-        </button>
-        <button type="button" onClick={() => csvOf(`${bill.number}.csv`, charges)} className={buttonClass('secondary', 'sm')}>
-          <Download className="h-3.5 w-3.5" /> CSV
-        </button>
-      </div>
-      {open && (
-        <div className="mt-3 max-w-md rounded-xl border border-slate-200 bg-slate-50 p-4">
-          <Working lines={bill.lines} />
-          {bill.payment_note && <p className="mt-2 text-xs text-slate-500">Payment note: {bill.payment_note}</p>}
-        </div>
-      )}
-    </li>
-  );
-}
-
 export default function AiSpendPage() {
   const { schoolId } = useAdmin();
   const [data, setData] = useState<Spend | null>(null);
   const [error, setError] = useState('');
-  const [range, setRange] = useState<RangeKey>('cycle');
+  const [range, setRange] = useState<RangeKey | null>(null);
   const [shown, setShown] = useState(PAGE);
 
   const load = useCallback(async () => {
@@ -131,18 +94,18 @@ export default function AiSpendPage() {
 
   const view = useMemo(() => {
     if (!data) return null;
-    const from = range === 'cycle' ? data.period.start : addDays(data.today, 1 - Number(range));
-    // A cycle set to start in the future has no days yet.
-    const to = data.today;
+    // Only a school billed after each cycle has a cycle to show; everyone else sees the calendar month.
+    const key: RangeKey = range ?? (data.payment_mode === 'postpaid' ? 'cycle' : 'month');
+    const { from, to } = rangeDates(key, data.today, data.period.start);
     const charges = data.charges.filter((c) => c.date >= from && c.date <= to);
-    return { charges, days: daysBetween(from, to, charges) };
+    return { key, from, to, charges, days: daysBetween(from, to, charges) };
   }, [data, range]);
 
   const header = (
     <PageHeader
       title="AI calling spend"
       description={data
-        ? `${formatInr(data.price_per_min_inr)} for each started minute of an answered AI phone call${data.payment_mode === 'postpaid' ? `, billed ${planLabel(data.plan)}` : data.payment_mode === 'prepaid' ? ', from your prepaid minutes' : ''}. Unanswered and busy calls are free.`
+        ? `${formatInr(data.price_per_min_inr)}${gstNote(data.gst)} for each started minute of an answered AI phone call${data.payment_mode === 'postpaid' ? `, billed ${planLabel(data.plan)}` : data.payment_mode === 'prepaid' ? ', from your prepaid minutes' : ''}. Unanswered and busy calls are free.`
         : 'What your AI phone calls cost, and your bills.'}
     />
   );
@@ -173,7 +136,7 @@ export default function AiSpendPage() {
       )}
 
       {data.payment_mode === 'prepaid' && <TopUpPanel schoolId={schoolId} />}
-      {data.payment_mode === null && (
+      {data.payment_mode === null && data.bills.length === 0 && (
         <p className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600">Billing is not set up for your school yet, so these calls are not charged.</p>
       )}
 
@@ -181,8 +144,19 @@ export default function AiSpendPage() {
         <StatCard label="Not billed yet" value={formatInr(data.current.amount_inr)} hint={`${data.current.minutes} min · ${callsText(data.current.calls)}`} Icon={IndianRupee} />
         <StatCard label="To be paid" value={formatInr(data.due_inr)} hint={data.due_inr > 0 ? 'Across your unpaid bills' : 'Nothing is waiting'} Icon={ReceiptText} tone={data.due_inr > 0 ? 'amber' : 'emerald'} />
         <StatCard label="Next bill on" value={dayText(data.period.end)} hint={`Covers ${periodText(data.period.start, data.period.end)}`} Icon={CalendarClock} tone="slate" />
-        <StatCard label="Rate" value={formatInr(data.price_per_min_inr)} hint="Per started minute" Icon={Clock} tone="slate" />
+        <StatCard label="Rate" value={formatInr(data.price_per_min_inr)} hint={`Per started minute${gstNote(data.gst)}`} Icon={Clock} tone="slate" />
       </div>}
+
+      {(data.payment_mode === 'postpaid' || data.bills.length > 0) && <Card>
+        <CardHeader title="Bills and invoices" description={data.payment_mode === 'postpaid' ? `A bill is raised ${planLabel(data.plan)} for the calls in that time.` : 'Bills for your AI calls.'} />
+        {data.bills.length === 0 ? (
+          <EmptyState Icon={ReceiptText} title="No bills yet" description={`Your first bill is raised on ${dayText(data.period.end, true)} if calls were charged before then.`} />
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {data.bills.map((b) => <BillRow key={b.id} schoolId={schoolId} bill={b} payTo={data.pay_to} onChanged={load} charges={data.charges.filter((c) => c.bill_id === b.id)} />)}
+          </ul>
+        )}
+      </Card>}
 
       {data.current.lines.length > 0 && (
         <Card>
@@ -194,12 +168,21 @@ export default function AiSpendPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <label className="flex items-center gap-2 text-sm font-medium text-slate-600">
           Show
-          <select value={range} onChange={(e) => { setRange(e.target.value as RangeKey); setShown(PAGE); }} className={selectClass}>
-            {RANGES.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
+          <select value={view.key} onChange={(e) => { setRange(e.target.value as RangeKey); setShown(PAGE); }} className={selectClass}>
+            {RANGES.filter((r) => r.key !== 'cycle' || data.payment_mode === 'postpaid').map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
           </select>
         </label>
         <p className="text-sm text-slate-600 tabular-nums">{callsText(view.charges.length)} · {minutes} min · <strong className="text-slate-900">{formatInr(total)}</strong></p>
       </div>
+
+      <p className="-mt-2 text-xs text-slate-500">
+        {view.from <= view.to ? periodText(view.from, addDays(view.to, 1)) : ''}.
+        {view.key === 'cycle'
+          ? ` A cycle is the stretch one bill covers. This one runs ${periodText(data.period.start, data.period.end)}, and you are billed ${planLabel(data.plan)}.`
+          : view.key === 'month' ? ' The calendar month so far.' : ''}
+        {' '}Each answered call counts every minute started, at the rate per minute.
+        {data.gst === 'added' ? ' Call amounts here are before 18% GST; your bill adds it.' : ''}
+      </p>
 
       <Card>
         <CardHeader title="Spend by day" />
@@ -255,17 +238,6 @@ export default function AiSpendPage() {
           </>
         )}
       </Card>
-
-      {(data.payment_mode === 'postpaid' || data.bills.length > 0) && <Card>
-        <CardHeader title="Bills" description={`A bill is raised ${planLabel(data.plan)} for the calls in that time.`} />
-        {data.bills.length === 0 ? (
-          <EmptyState Icon={ReceiptText} title="No bills yet" description={`Your first bill is raised on ${dayText(data.period.end, true)} if calls were charged before then.`} />
-        ) : (
-          <ul className="divide-y divide-slate-100">
-            {data.bills.map((b) => <BillRow key={b.id} bill={b} charges={data.charges.filter((c) => c.bill_id === b.id)} />)}
-          </ul>
-        )}
-      </Card>}
     </>
   );
 }

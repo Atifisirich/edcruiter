@@ -712,11 +712,10 @@ export function ensureRetrySweeper(): void {
 
 /** This month's answered calls and what they come to, for the school's settings and the owner. */
 export function callUsageThisMonth(schoolId: string): { calls: number; minutes: number; amount_inr: number; cost_inr: number } {
-  const start = new Date();
-  start.setDate(1);
-  start.setHours(0, 0, 0, 0);
+  // The India calendar month, the same one the spend page shows.
+  const month = istDate(new Date()).slice(0, 7);
   const calls = db.getScreeningCallsBySchool(schoolId)
-    .filter((c) => c.mode === 'live' && c.status === 'completed' && Date.parse(c.started_at) >= start.getTime());
+    .filter((c) => c.mode === 'live' && c.status === 'completed' && istDate(new Date(c.started_at)).slice(0, 7) === month);
   return {
     calls: calls.length,
     minutes: calls.reduce((n, c) => n + (c.duration_sec ? Math.ceil(c.duration_sec / 60) : 0), 0),
