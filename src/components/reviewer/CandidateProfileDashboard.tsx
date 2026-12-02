@@ -29,6 +29,7 @@ import {
   countTone, cvTone, eventLabel, firstSentence, flagEvents, groupEvents, integrityTone, redFlags,
   stageScore100, summariseFactors, toneFor100, topLists, verdictFor, type MetricTone,
 } from '@/lib/reportVerdict';
+import { weightedAverage100 } from '@/lib/stageScores';
 import ReportVerdict from './report/ReportVerdict';
 import WrittenAnswers from './report/WrittenAnswers';
 import { parseWrittenSubmission } from '@/lib/writtenAnswers';
@@ -62,14 +63,10 @@ function stageTitle(name: string): string {
   return name.replace(/^\d+\.\s*/, '');
 }
 
+// The same weighted average the candidate list uses, so the two never disagree.
 function overallFromStages(results: StageResult[], fallback?: number): number | null {
-  const scores = results
-    .filter((r) => isScoredStage(r.stage_key))
-    .map(stageScore100)
-    .filter((n): n is number => n !== null);
-  if (scores.length) {
-    return Math.round(scores.reduce((a, b) => a + b, 0) / scores.length);
-  }
+  const average = weightedAverage100(results.filter((r) => isScoredStage(r.stage_key)));
+  if (average !== null) return average;
   return typeof fallback === 'number' && fallback > 0 ? fallback : null;
 }
 
@@ -170,7 +167,7 @@ export default function CandidateProfileDashboard({
   const interviewIsReal = !!report && interview?.mode !== 'sample';
 
   // One headline number: the teaching profile's overall suitability, the same one the candidates list shows.
-  // Until the profile is written, the plain average of the test stages is shown and labelled as such.
+  // Until the profile is written, the weighted average of the test stages is shown and labelled as such.
   const profileOverall = profile ? profile.overall.score : null;
   const stageAverage = overallFromStages(stageResults, candidate?.total_ai_score);
   const overallScore = profileOverall ?? stageAverage;

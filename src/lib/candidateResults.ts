@@ -5,8 +5,7 @@
  * without a server.
  */
 import type { StageResult } from './types';
-import { stageScore100 } from './reportVerdict';
-import { isSubjectDimension, parseWrittenSubmission } from './writtenAnswers';
+import { lessonPlanScore, stageScore100, subjectTest } from './stageScores';
 import { ATTEMPT_STAGES } from './stageAttempts';
 
 export interface CandidateScore {
@@ -28,11 +27,6 @@ function marked(r?: StageResult): r is StageResult {
   return !!r?.ai_scores?.scores?.length && r.ai_scores.scoring_mode !== 'deterministic_fallback';
 }
 
-function dimensionAverage(r: StageResult, wanted: (dimension: string) => boolean): number | null {
-  const dims = r.ai_scores!.scores!.filter((d) => wanted(d.dimension));
-  return dims.length ? Math.round((dims.reduce((s, d) => s + (Number(d.score) || 0), 0) / dims.length) * 10) : null;
-}
-
 /** Null until every test stage is finished, so nobody sees a mark while still being tested. */
 export function candidateScores(results: StageResult[]): CandidateScore[] | null {
   const done = new Set(results.map((r) => r.stage_key));
@@ -40,15 +34,14 @@ export function candidateScores(results: StageResult[]): CandidateScore[] | null
   const find = (key: string) => results.find((r) => r.stage_key === key);
 
   const written = find('written_theory');
-  const mcqs = parseWrittenSubmission(written?.written_submission)?.mcqs ?? [];
-  const right = mcqs.filter((m) => m.correct).length;
+  const test = written ? subjectTest(written) : null;
   const demo = find('micro_teaching_demo');
   const scenario = find('situational_scenario');
 
   return [
     // The multiple-choice mark is exact, whoever marked the rest.
-    { key: 'subject_test', label: 'Subject test', score: mcqs.length ? Math.round((right / mcqs.length) * 100) : null, ...(mcqs.length ? { detail: `${right} of ${mcqs.length} correct` } : {}) },
-    { key: 'lesson_plan', label: 'Lesson plan', score: marked(written) ? dimensionAverage(written, (d) => !isSubjectDimension(d)) : null },
+    { key: 'subject_test', label: 'Subject test', score: test ? test.percent : null, ...(test ? { detail: `${test.right} of ${test.total} correct` } : {}) },
+    { key: 'lesson_plan', label: 'Lesson plan', score: marked(written) ? lessonPlanScore(written) : null },
     { key: 'teaching_demo', label: 'Teaching demo', score: marked(demo) ? stageScore100(demo) : null },
     { key: 'classroom_scenario', label: 'Classroom scenario', score: marked(scenario) ? stageScore100(scenario) : null },
   ];

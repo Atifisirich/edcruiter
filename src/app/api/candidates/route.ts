@@ -17,6 +17,7 @@ import { CANDIDATE_COOKIE, createCandidateToken } from '@/lib/session';
 import { reachOf } from '@/lib/notResponding';
 import { salaryUpdates } from '@/lib/salary';
 import { linkJobBoardApplication } from '@/lib/teacherAccounts/service';
+import { repairFalseZeroScores } from '@/lib/scoreRepair';
 
 /** Loosely-typed row shape a bulk-import spreadsheet row may arrive as. */
 type BulkImportRow = Partial<Candidate> & { school_id?: string };
@@ -49,6 +50,8 @@ export async function GET(req: NextRequest) {
     // no rate limit — and the code plus the returned ID is a complete login.
     // Magic links and /candidate/login replaced every use of it.
     const ctx = await requireSchoolAccess(searchParams.get('school_id'));
+    // Written tests wrongly marked 0 by the old checks are marked again, a few at a time.
+    after(() => repairFalseZeroScores(ctx.schoolId));
     const candidates = db.getCandidatesBySchool(ctx.schoolId, { branchId, subject, segment, status, ...(setAsideOnly ? { notResponding: 'only' as const } : {}) }).map((c) => ({
       ...c,
       // For the Not responding list: how the school could still reach them.

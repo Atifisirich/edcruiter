@@ -4,6 +4,7 @@ import { CallBill, CallCharge, CallTopup, PlatformBilling, OnlineOrder, LeadList
 import type { TeachingProfile } from './teachingProfile';
 import type { BankState } from './testBank';
 import { candidateMatchesIdentifier } from './candidateMatch';
+import { weightedAverage100 } from './stageScores';
 import { createCoalescedWriter } from './coalescedWriter';
 import { workspaceBlockReason } from './schoolStatus';
 import { SLOKA_DEFAULT_SCHOOL, DEFAULT_USERS, SLOKA_HR_POLICIES, DEFAULT_RUBRIC_TEMPLATES, DEFAULT_QUESTIONNAIRES, SLOKA_SCHOOL_ID } from './defaultData';
@@ -332,40 +333,11 @@ class DB {
 
   // Calculate dynamic aggregate AI score (0-100) across all stages
   calculateCandidateTotalScore(schoolId: string, candidateId: string): number {
+    // The stage scores and their weights live in stageScores.ts, so this total
+    // matches what the reports show. (lesson_plan, lesson_demo, behavioural_assessment
+    // and subject_quiz are legacy stage keys kept for records made before the current ones.)
     const results = this.getStageResultsByCandidate(schoolId, candidateId);
-    if (!results || results.length === 0) return 0;
-
-    // written_theory / micro_teaching_demo / situational_scenario are the
-    // current stage keys (see SLOKA_DEFAULT_STAGES). lesson_plan, lesson_demo,
-    // behavioural_assessment and subject_quiz are legacy StageKey aliases
-    // (types.ts) kept only so historical stageResults records that predate
-    // the current pipeline still score correctly — don't configure a *new*
-    // stage against one of these when the current-generation key above means
-    // the same thing.
-    const weights: Record<string, number> = {
-      written_theory: 0.34,
-      lesson_plan: 0.34,
-      micro_teaching_demo: 0.38,
-      lesson_demo: 0.38,
-      situational_scenario: 0.28,
-      behavioural_assessment: 0.28,
-      subject_quiz: 0.34
-    };
-
-    let totalWeightedScore = 0;
-    let totalWeightApplied = 0;
-
-    for (const res of results) {
-      const w = weights[res.stage_key] || 0.15;
-      if (res.ai_scores?.scores && res.ai_scores.scores.length > 0) {
-        const stageAvg = res.ai_scores.scores.reduce((acc, s) => acc + s.score, 0) / res.ai_scores.scores.length;
-        totalWeightedScore += stageAvg * 10 * w; // Scale 1-10 to 10-100
-        totalWeightApplied += w;
-      }
-    }
-
-    if (totalWeightApplied === 0) return 0;
-    return Math.min(100, Math.round((totalWeightedScore / totalWeightApplied)));
+    return weightedAverage100(results ?? []) ?? 0;
   }
 
   // Candidates - Tenant Scoped

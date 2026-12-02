@@ -5,6 +5,8 @@ import path from 'path';
 import { AIScoringContract, HRPolicyDocument, RubricTemplate, QuestionnaireItem, CurriculumGuidelines, StageResult } from './types';
 import { safeUploadPath, UPLOADS_URL_PREFIX } from './uploads';
 import { cleanDeliveryCheck } from './readingCheck';
+import { parseWrittenSubmission } from './writtenAnswers';
+import { subjectTest } from './stageScores';
 
 export interface ScoreInput {
   stage: string;
@@ -82,8 +84,28 @@ Add this field to the JSON you return:
 }`;
 }
 
-// Check if a submission is essentially empty, placeholder, or gibberish
-function checkContentQuality(text: string): { isGibberish: boolean; wordCount: number; reason?: string } {
+/**
+ * What the candidate wrote themselves. The written test's stored text also holds
+ * the multiple-choice questions, options and answer keys, which the system wrote:
+ * a blank in a question ("exam ______ you practise") or a word in an option must
+ * never be held against the candidate, so only the lesson plan counts here.
+ */
+export function candidateOwnWriting(submissionText: string, transcript = ''): string {
+  const parsed = parseWrittenSubmission(submissionText);
+  const own = parsed ? parsed.lessonPlan : submissionText || '';
+  return `${own} ${transcript}`.trim();
+}
+
+/** True when the stored text carries a marked multiple-choice test. */
+function hasMarkedMcqs(submissionText: string): boolean {
+  return (parseWrittenSubmission(submissionText)?.mcqs.length ?? 0) > 0;
+}
+
+// Placeholder answers are only suspicious when that is nearly all there is.
+const PLACEHOLDER_ANSWERS = ['asdf', 'qwerty', 'test test', 'nothing', 'idk', 'dont know'];
+
+/** Is this essentially empty, a placeholder, or keyboard mashing? Judged on the candidate's own words only. */
+export function checkContentQuality(text: string): { isGibberish: boolean; wordCount: number; reason?: string } {
   const clean = text.trim();
   const words = clean.split(/\s+/).filter(Boolean);
   const wordCount = words.length;
@@ -93,12 +115,13 @@ function checkContentQuality(text: string): { isGibberish: boolean; wordCount: n
   }
 
   const lower = clean.toLowerCase();
-  const gibberishKeywords = ['asdf', 'qwerty', 'bullshit', 'test test', 'nothing', 'idk', 'dont know'];
-  if (gibberishKeywords.some(g => lower.includes(g))) {
+  // "nothing" or "idk" inside a real lesson plan is just a word; only a very short answer made of them is a placeholder.
+  if (wordCount < 25 && PLACEHOLDER_ANSWERS.some((g) => wordBoundaryMatch(lower, g))) {
     return { isGibberish: true, wordCount, reason: 'Submission contains placeholder or unprofessional text.' };
   }
 
-  if (/(.)\1{5,}/.test(lower)) {
+  // The same letter or digit many times in a row ("aaaaaaaa"). Blanks (____), dots, dashes and ticks are ordinary writing.
+  if (/([\p{L}\p{N}])\1{7,}/u.test(lower)) {
     return { isGibberish: true, wordCount, reason: 'Submission contains repeated character sequences.' };
   }
 
@@ -323,11 +346,18 @@ export async function evaluateStageWithAIAsync(input: ScoreInput): Promise<AISco
     };
   }
 
-  // Combined text payload
+  // Combined text payload, as the model reads it
   const combinedText = (input.submissionText || '') + ' ' + (input.transcript || '');
-  
-  // 2. STRICT ZERO-TOLERANCE SCANNER: Bad words, hostility, careless one-liners, refusal to answer
-  const misconductCheck = scanMisconductAndRefusal(combinedText);
+
+  // What the candidate wrote themselves. The multiple-choice questions and options in a
+  // written test are the system's text, so the checks below never read them.
+  const ownWriting = candidateOwnWriting(input.submissionText || '', input.transcript || '');
+  const isWrittenStage = input.stage === 'written_theory' || input.stage.includes('lesson_plan');
+  const mcqTest = isWrittenStage && hasMarkedMcqs(input.submissionText || '') ? subjectTest({ written_submission: input.submissionText }) : null;
+
+  // 2. STRICT ZERO-TOLERANCE SCANNER: Bad words, hostility, careless one-liners, refusal to answer.
+  // A written test with multiple-choice answers and an empty lesson plan has nothing to scan: it is handled below.
+  const misconductCheck = mcqTest && ownWriting.length < 8 ? { isMisconduct: false } : scanMisconductAndRefusal(ownWriting);
   if (misconductCheck.isMisconduct && !isVideoStage) {
     return {
       stage: input.stage,
@@ -358,7 +388,35 @@ export async function evaluateStageWithAIAsync(input: ScoreInput): Promise<AISco
     };
   }
 
-  const { isGibberish, wordCount, reason } = checkContentQuality(combinedText);
+  const { isGibberish, wordCount, reason } = checkContentQuality(ownWriting);
+
+  // 3a. A written test whose lesson plan is empty or not a real attempt: the lesson plan scores 0,
+  // but the multiple-choice answers were still marked, and that mark stands.
+  if (isGibberish && mcqTest) {
+    return {
+      stage: input.stage,
+      pedagogical_framework: 'Danielson Domain 1 (Planning & Subject Depth) & Bloom\'s Taxonomy',
+      scoring_mode: 'deterministic_fallback',
+      scores: [
+        {
+          dimension: 'subject_depth',
+          score: Math.round(mcqTest.percent / 10),
+          justification: `Subject test: ${mcqTest.right} of ${mcqTest.total} correct (marked exactly from the answers).`,
+          pedagogical_benchmark: 'Danielson Domain 1a'
+        },
+        {
+          dimension: 'lesson_design',
+          score: 0,
+          justification: `LESSON PLAN NOT SCORED: ${reason} Only the subject test counts for this stage.`,
+          pedagogical_benchmark: 'Danielson Domain 1e'
+        }
+      ],
+      overall_flag: 'needs_review',
+      evidence_reference: `Subject test ${mcqTest.right}/${mcqTest.total}; the lesson plan was empty or not a real attempt.`,
+      identified_gaps: ['The lesson plan was empty or not a real attempt, so a reviewer should read it.'],
+      plagiarism_risk: 'low'
+    };
+  }
 
   // 3. If text is gibberish or empty (and not a pure video demo), assign 0/10!
   if (isGibberish && !isVideoStage) {
@@ -560,18 +618,10 @@ Output ONLY valid JSON with this exact schema:
       const parsed = JSON.parse(cleanJson);
 
       if (parsed.scores && Array.isArray(parsed.scores)) {
-        // Enforce 0 clamp if Gemini detected refusal/bad words in rationale
-        const hasRefusalOrBadWord = parsed.scores.some((s: any) => 
-          (s.justification && /refus|bad word|profan|abus|careless|inadequate|disrespect/i.test(s.justification) && s.score <= 3)
-        );
-
-        if (hasRefusalOrBadWord) {
-          parsed.scores = parsed.scores.map((s: any) => ({
-            ...s,
-            score: s.score <= 3 ? 0 : s.score
-          }));
-          parsed.overall_flag = 'needs_review';
-        }
+        // The model's own scores stand. Abuse and refusal are caught above by reading the
+        // candidate's words; matching words like "inadequate" or "refus" in the model's
+        // explanation used to wipe every dimension of an honest, low-scoring answer to 0
+        // (and "refusing" turns up in any classroom scenario about a student who refuses).
 
         return {
           ...parsed,

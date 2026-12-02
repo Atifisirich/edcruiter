@@ -77,13 +77,8 @@ export function firstSentence(text: string | undefined | null, max = 220): strin
   return sentence.length > max ? `${sentence.slice(0, max - 1).trimEnd()}…` : sentence;
 }
 
-/** A stage's score out of 100: the mean of its AI dimension scores (each out of 10). */
-export function stageScore100(result?: Pick<StageResult, 'ai_scores'>): number | null {
-  const dims = result?.ai_scores?.scores;
-  if (!dims?.length) return null;
-  const avg = dims.reduce((sum, d) => sum + (Number(d.score) || 0), 0) / dims.length;
-  return Math.round(avg * 10);
-}
+/** A stage's score out of 100. The rules are in stageScores.ts, so every screen agrees. */
+export { stageScore100 } from './stageScores';
 
 /** Plain names for proctoring events. */
 export const EVENT_LABEL: Record<string, string> = {
