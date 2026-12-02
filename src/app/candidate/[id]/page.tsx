@@ -31,6 +31,7 @@ import VideoRecorderUpload from '@/components/candidate/VideoRecorderUpload';
 import PDFResumeUploader from '@/components/candidate/PDFResumeUploader';
 import StructuredLessonPlanEditor from '@/components/candidate/StructuredLessonPlanEditor';
 import { resolveSubjectPacket, subjectBucket, segmentTier } from '@/lib/questionBank';
+import { enterFullscreen, inFullscreen } from '@/lib/fullscreen';
 import { pickActivePack, sameSubject } from '@/lib/subjectMatch';
 import { MIN_LESSON_WORDS, countWords } from '@/lib/testRules';
 
@@ -332,10 +333,10 @@ export default function CandidateAssessmentPage({ params }: PageProps) {
   }, [proctored, allCompleted]);
 
   const toggleFullscreen = () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => {});
+    if (!inFullscreen()) {
+      enterFullscreen();
     } else {
-      document.exitFullscreen().catch(() => {});
+      document.exitFullscreen?.().catch(() => {});
     }
   };
 
@@ -511,9 +512,7 @@ export default function CandidateAssessmentPage({ params }: PageProps) {
     };
     // The click that submits is the one moment the browser lets us go back
     // into fullscreen if something knocked the candidate out of it.
-    if (stageKey !== 'identity_verification' && !document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => {});
-    }
+    if (stageKey !== 'identity_verification') enterFullscreen();
 
     if (stageKey === 'identity_verification') {
       if (!identityData.name.trim()) return fail('Please fill in your Full Legal Name before proceeding.');
@@ -1582,9 +1581,7 @@ export default function CandidateAssessmentPage({ params }: PageProps) {
               type="button"
               onClick={() => {
                 setShowTabViolationModal(false);
-                if (!document.fullscreenElement) {
-                  document.documentElement.requestFullscreen().catch(() => {});
-                }
+                enterFullscreen();
               }}
               className="w-full py-3.5 rounded-2xl font-bold text-xs brand-primary-btn shadow-xl flex items-center justify-center gap-2 cursor-pointer"
             >

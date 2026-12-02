@@ -1,5 +1,6 @@
 'use client';
 
+import { enterFullscreen } from '@/lib/fullscreen';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ArrowLeft, ArrowRight, Camera, CheckCircle2, Circle, Clock, Loader2, ShieldCheck } from 'lucide-react';
 import DeviceCheck, { type DeviceReady } from './DeviceCheck';
@@ -104,7 +105,7 @@ export default function StageBriefing({
 
   const begin = () => {
     // Fullscreen can only be entered from a press of this button.
-    if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+    enterFullscreen();
     onStart();
   };
 
