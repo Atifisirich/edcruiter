@@ -7,6 +7,8 @@ import InterviewModePicker from '@/components/admin/InterviewModePicker';
 import { inputClass, selectClass, buttonClass } from '@/components/admin/ui';
 import { cleanGrades, gradesFromSegment } from '@/lib/grades';
 import { CURRICULA, VACANCY_SUBJECTS, curriculumLabel, followsBoard } from '@/lib/subjects';
+import { digitsOnly } from '@/lib/salary';
+import { monthlyRange, openingsOf, salaryBounds } from '@/lib/vacancy';
 import type { InterviewMode, PublicVacancy, Branch } from '@/lib/types';
 
 const toLines = (list?: string[]) => (list ?? []).join('\n');
@@ -44,7 +46,10 @@ export default function EditVacancyModal({
   const [boards, setBoards] = useState<string[]>(() => CURRICULA.filter((b) => followsBoard(job.board, b)));
   const [branchId, setBranchId] = useState(job.target_branch_id || branches.find((b) => b.name === job.branch)?.id || '');
   const [experience, setExperience] = useState(job.experience_required || '');
-  const [salary, setSalary] = useState(job.salary_range || '');
+  // Monthly rupees. An older vacancy that said "7.8 LPA" starts here as the monthly figure it works out to.
+  const [salaryMin, setSalaryMin] = useState(() => String(salaryBounds(job).min ?? ''));
+  const [salaryMax, setSalaryMax] = useState(() => String(salaryBounds(job).max ?? ''));
+  const [openings, setOpenings] = useState(String(openingsOf(job)));
   const [description, setDescription] = useState(job.description || '');
   const [responsibilities, setResponsibilities] = useState(toLines(job.responsibilities));
   const [requirements, setRequirements] = useState(toLines(job.requirements));
@@ -77,7 +82,9 @@ export default function EditVacancyModal({
           board: boards.length ? curriculumLabel(CURRICULA.filter((b) => boards.includes(b))) : job.board,
           ...(branchId ? { target_branch_id: branchId } : {}),
           experience_required: experience,
-          salary_range: salary,
+          salary_min_monthly: salaryMin,
+          salary_max_monthly: salaryMax,
+          openings: Number(openings) || 1,
           description,
           responsibilities: fromLines(responsibilities),
           requirements: fromLines(requirements),
@@ -140,7 +147,7 @@ export default function EditVacancyModal({
             {boards.length === 0 && job.board && <p className="text-[11px] text-slate-500">Currently shown as &quot;{job.board}&quot;. Tick a board to replace it.</p>}
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field label="Campus">
               <select className={`${selectClass} w-full`} value={branchId} onChange={(e) => setBranchId(e.target.value)}>
                 {!branchId && <option value="">{job.branch || 'Not set'}</option>}
@@ -150,8 +157,14 @@ export default function EditVacancyModal({
             <Field label="Experience">
               <input className={inputClass} value={experience} onChange={(e) => setExperience(e.target.value)} placeholder="e.g. 3 to 6 years" />
             </Field>
-            <Field label="Salary">
-              <input className={inputClass} value={salary} onChange={(e) => setSalary(e.target.value)} placeholder="e.g. 7.8 to 9.5 LPA" />
+            <Field label="Number of openings" hint="How many people you want to hire for this role.">
+              <input className={inputClass} inputMode="numeric" value={openings} onChange={(e) => setOpenings(digitsOnly(e.target.value).slice(0, 3))} />
+            </Field>
+            <Field label="Monthly salary (₹ a month)" hint={monthlyRange(Number(salaryMin), Number(salaryMax)) || (job.salary_range && !salaryMin && !salaryMax ? `Was written as "${job.salary_range}". Type the monthly figure.` : 'Per month, numbers only.')}>
+              <div className="grid grid-cols-2 gap-2">
+                <input className={inputClass} inputMode="numeric" aria-label="Lowest monthly salary" placeholder="From, e.g. 40000" value={salaryMin} onChange={(e) => setSalaryMin(digitsOnly(e.target.value))} />
+                <input className={inputClass} inputMode="numeric" aria-label="Highest monthly salary" placeholder="To, e.g. 55000" value={salaryMax} onChange={(e) => setSalaryMax(digitsOnly(e.target.value))} />
+              </div>
             </Field>
           </div>
 
@@ -176,7 +189,7 @@ export default function EditVacancyModal({
             </label>
             <label className="flex items-start gap-3 cursor-pointer">
               <input type="checkbox" className="mt-0.5 w-4 h-4 accent-indigo-600" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} />
-              <span><strong className="text-slate-900">Mark as urgent.</strong> <span className="text-slate-600">Shows an urgent tag on the job board.</span></span>
+              <span><strong className="text-slate-900">Mark as urgent.</strong> <span className="text-slate-600">Shows an urgent tag on the job board and puts it at the top of the recruiter&apos;s dashboard.</span></span>
             </label>
           </div>
 

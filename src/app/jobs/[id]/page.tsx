@@ -10,6 +10,7 @@ import {
   ArrowLeft, Check, BookOpen, AlertCircle, Share2, DollarSign
 } from 'lucide-react';
 import { OTHER_QUALIFICATION } from '@/lib/qualifications';
+import { postedLabel, salaryLabel } from '@/lib/vacancy';
 
 // Only real vacancies a school published are shown; the page used to hold three
 // fake postings, so /jobs/job_001 showed a job that did not exist, with a form
@@ -48,7 +49,12 @@ export default function PublicJobApplicationPage() {
           experience_required: j.experience_required,
           interview_mode: j.interview_mode,
           salary_range: j.salary_range,
-          posted_date: j.posted_date || 'Just now',
+          salary_min_monthly: j.salary_min_monthly,
+          salary_max_monthly: j.salary_max_monthly,
+          posted_date: j.posted_date || '',
+          created_at: j.created_at,
+          is_urgent: j.is_urgent,
+          openings: j.openings,
           overview: j.description,
           responsibilities: j.responsibilities || [],
           requirements: j.requirements || [],
@@ -192,6 +198,10 @@ export default function PublicJobApplicationPage() {
               <h1 className="text-2xl sm:text-3xl font-black text-slate-900">
                 {job.title}
               </h1>
+              <p className="text-xs text-slate-500">
+                {job.is_urgent && <span className="mr-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-300">Urgent hiring</span>}
+                {postedLabel(job)}
+              </p>
               <div className="flex items-center gap-2 text-sm text-slate-600 font-bold">
                 <Building2 className="w-4 h-4 text-indigo-600" />
                 <span>{job.school_name}</span>
@@ -224,8 +234,8 @@ export default function PublicJobApplicationPage() {
               <strong className="text-slate-900 font-bold">{job.experience_required}</strong>
             </div>
             <div>
-              <span className="text-slate-400 block text-[11px]">CTC Salary Package</span>
-              <strong className="text-emerald-700 font-mono font-bold">{job.salary_range}</strong>
+              <span className="text-slate-400 block text-[11px]">Monthly salary</span>
+              <strong className="text-emerald-700 font-mono font-bold">{salaryLabel(job)}</strong>
             </div>
           </div>
         </div>

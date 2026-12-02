@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
-  ArrowRight, Check, CheckCircle2, CircleDashed, CloudUpload, Clock, FileSpreadsheet, Hourglass, Plus, Rocket, UserCheck, UserPlus, Users,
+  ArrowRight, Check, CheckCircle2, CircleDashed, CloudUpload, Clock, FileSpreadsheet, Flame, Hourglass, Plus, Rocket, UserCheck, UserPlus, Users,
 } from 'lucide-react';
 import { useAdmin } from '@/components/admin/adminContext';
 import { Badge, Card, CardHeader, EmptyState, PageHeader, ProgressBar, StatCard, buttonClass, selectClass } from '@/components/admin/ui';
@@ -11,6 +11,8 @@ import CandidateTable from '@/components/admin/CandidateTable';
 import { buildChecklist, checklistProgress, type ChecklistItem } from '@/lib/onboardingChecklist';
 import { countByTab, candidateState } from '@/lib/candidateProgress';
 import { normalizeBands } from '@/lib/shortlistBands';
+import { postedLabel, salaryLabel, urgentOpenings } from '@/lib/vacancy';
+import type { PublicVacancy } from '@/lib/types';
 
 type OutcomeRange = 'today' | 'till_date' | 'last_month' | 'last_year';
 
@@ -54,6 +56,16 @@ export default function HiringOverview() {
   const { school, schoolId, candidates, loading, user, openAddCandidate, openNewVacancy, openBulkUpload } = useAdmin();
   const [setup, setSetup] = useState<SetupCounts | null>(null);
   const [outcomeRange, setOutcomeRange] = useState<OutcomeRange>('last_month');
+  const [jobs, setJobs] = useState<PublicVacancy[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/jobs?school_id=${encodeURIComponent(schoolId)}`)
+      .then((r) => (r.ok ? r.json() : { jobs: [] }))
+      .then((d) => { if (!cancelled) setJobs(d.jobs || []); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [schoolId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -124,6 +136,8 @@ export default function HiringOverview() {
     [candidates, now]
   );
 
+  const urgent = useMemo(() => urgentOpenings(jobs, candidates), [jobs, candidates]);
+
   const outcomes = useMemo(() => {
     const within = (iso?: string) => inOutcomeRange(iso, outcomeRange);
     return {
@@ -154,6 +168,36 @@ export default function HiringOverview() {
         title={firstName ? `Welcome back, ${firstName}` : 'Hiring dashboard'}
         description="Everything about your teacher hiring, in one place."
       />
+
+      {urgent.length > 0 && (
+        <section aria-label="Urgent openings" className="rounded-3xl border border-amber-300 bg-amber-50 p-5 sm:p-6 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-base font-extrabold text-amber-950">
+              <Flame className="w-5 h-5 text-amber-600" /> Urgent openings
+              <span className="px-2 py-0.5 rounded-full bg-amber-200 text-amber-900 text-xs font-bold">{urgent.length}</span>
+            </h2>
+            <span className="text-xs text-amber-900/80">Focus here first. Longest waiting at the top.</span>
+          </div>
+          <ul className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            {urgent.slice(0, 6).map((u) => (
+              <li key={u.job.id} className="rounded-2xl bg-white border border-amber-200 p-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-bold text-slate-900 leading-snug">{u.job.title}</p>
+                  <p className="text-xs text-slate-500 mt-0.5">{u.job.branch || 'No campus set'} · {salaryLabel(u.job)}</p>
+                  <p className="text-xs text-slate-500">{postedLabel(u.job)}</p>
+                  <p className="text-xs mt-1.5 text-slate-700">
+                    <strong className="text-amber-800">{u.left} of {u.wanted}</strong> {u.wanted === 1 ? 'place' : 'places'} still open · {u.applicants} applied{u.ready > 0 ? ` · ${u.ready} ready to review` : ''}
+                  </p>
+                </div>
+                <Link href={u.ready > 0 ? `/admin/candidates?job=${encodeURIComponent(u.job.id)}&tab=ready` : `/admin/candidates?job=${encodeURIComponent(u.job.id)}`} className={buttonClass('primary', 'sm')}>
+                  {u.ready > 0 ? 'Review candidates' : 'View candidates'} <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {urgent.length > 6 && <Link href="/admin/jobs" className="text-xs font-semibold text-amber-900 underline">See all {urgent.length} urgent openings</Link>}
+        </section>
+      )}
 
       {showChecklist && (
         <Card>

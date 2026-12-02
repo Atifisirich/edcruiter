@@ -11,6 +11,8 @@ import GradePicker from '@/components/admin/GradePicker';
 import InterviewModePicker from '@/components/admin/InterviewModePicker';
 import type { InterviewMode } from '@/lib/types';
 import { CURRICULA, VACANCY_SUBJECTS, curriculumLabel } from '@/lib/subjects';
+import { digitsOnly } from '@/lib/salary';
+import { monthlyRange, salaryLabel } from '@/lib/vacancy';
 
 interface AIJobGeneratorModalProps {
   isOpen: boolean;
@@ -36,8 +38,13 @@ export default function AIJobGeneratorModal({ isOpen, onClose, onJobCreated }: A
     segment: 'Senior Secondary (Grades 11-12)',
     branch_id: '',
     experience: '3 – 6 Years Exp',
-    salary_range: '₹7.8 LPA – ₹9.5 LPA'
+    // Monthly rupees, digits only. Blank means "not stated".
+    salary_min_monthly: '',
+    salary_max_monthly: '',
+    openings: '1'
   });
+  const [urgent, setUrgent] = useState(false);
+  const [payError, setPayError] = useState('');
 
   const [generatedJob, setGeneratedJob] = useState<any>(null);
   const [grades, setGrades] = useState<string[]>([]);
@@ -79,6 +86,17 @@ export default function AIJobGeneratorModal({ isOpen, onClose, onJobCreated }: A
       return;
     }
     if (!formData.branch_id) return;
+    const lo = Number(formData.salary_min_monthly || 0);
+    const hi = Number(formData.salary_max_monthly || 0);
+    if ((lo && lo < 1000) || (hi && hi < 1000)) {
+      setPayError('Type the salary for one month in rupees, for example 40000. Not the yearly figure.');
+      return;
+    }
+    if (lo && hi && hi < lo) {
+      setPayError('The highest salary cannot be below the lowest.');
+      return;
+    }
+    setPayError('');
     setLoading(true);
     try {
       const selectedBranch = branches.find((b) => b.id === formData.branch_id);
@@ -87,6 +105,8 @@ export default function AIJobGeneratorModal({ isOpen, onClose, onJobCreated }: A
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...formData,
+          openings: Number(formData.openings) || 1,
+          is_urgent: urgent,
           // Saved in the list's own order, whatever order they were ticked in.
           board: curriculumLabel(CURRICULA.filter((b) => boards.includes(b))),
           grades,
@@ -100,6 +120,8 @@ export default function AIJobGeneratorModal({ isOpen, onClose, onJobCreated }: A
         setGeneratedJob(data.job);
         setActiveTab('result');
         if (onJobCreated) onJobCreated(data.job);
+      } else {
+        setPayError(data.error || 'Could not create the vacancy. Check the fields and try again.');
       }
     } catch (err) {
       console.error('Job generation error:', err);
@@ -199,11 +221,27 @@ export default function AIJobGeneratorModal({ isOpen, onClose, onJobCreated }: A
                     <span className="text-xs font-bold text-slate-700">Experience</span>
                     <input type="text" value={formData.experience} onChange={e => setFormData({ ...formData, experience: e.target.value })} placeholder="e.g. 3 – 6 years" className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
                   </label>
+                  <div className="space-y-1.5">
+                    <span className="text-xs font-bold text-slate-700">Monthly salary (₹ a month)</span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <input type="text" inputMode="numeric" aria-label="Lowest monthly salary" value={formData.salary_min_monthly} onChange={e => setFormData({ ...formData, salary_min_monthly: digitsOnly(e.target.value) })} placeholder="From, e.g. 40000" className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
+                      <input type="text" inputMode="numeric" aria-label="Highest monthly salary" value={formData.salary_max_monthly} onChange={e => setFormData({ ...formData, salary_max_monthly: digitsOnly(e.target.value) })} placeholder="To, e.g. 55000" className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
+                    </div>
+                    <span className="block text-[11px] text-slate-500">
+                      {monthlyRange(Number(formData.salary_min_monthly), Number(formData.salary_max_monthly)) || 'Per month, numbers only. Leave blank if you will discuss it.'}
+                    </span>
+                  </div>
                   <label className="block space-y-1.5">
-                    <span className="text-xs font-bold text-slate-700">Salary</span>
-                    <input type="text" value={formData.salary_range} onChange={e => setFormData({ ...formData, salary_range: e.target.value })} placeholder="e.g. ₹7.8 LPA – ₹9.5 LPA" className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
+                    <span className="text-xs font-bold text-slate-700">Number of openings *</span>
+                    <input type="text" inputMode="numeric" required value={formData.openings} onChange={e => setFormData({ ...formData, openings: digitsOnly(e.target.value).slice(0, 3) })} className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100" />
+                    <span className="block text-[11px] text-slate-500">How many people you want to hire for this role at this campus.</span>
+                  </label>
+                  <label className="flex items-start gap-3 cursor-pointer rounded-xl border border-amber-200 bg-amber-50 p-3 sm:col-span-2">
+                    <input type="checkbox" className="mt-0.5 w-4 h-4 accent-amber-600" checked={urgent} onChange={e => setUrgent(e.target.checked)} />
+                    <span className="text-sm text-slate-700"><strong className="text-slate-900">Urgent opening.</strong> Shows an urgent tag on the job board and puts it at the top of the recruiter&apos;s dashboard.</span>
                   </label>
                 </div>
+                {payError && <p role="alert" className="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3">{payError}</p>}
               </section>
 
               <section className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
@@ -286,7 +324,7 @@ export default function AIJobGeneratorModal({ isOpen, onClose, onJobCreated }: A
                     <div className="flex items-center justify-between">
                       <div>
                         <h4 className="font-extrabold text-sm text-zinc-900">{generatedJob?.title}</h4>
-                        <p className="text-[11px] text-zinc-500">{generatedJob?.branch} • {generatedJob?.board} • {generatedJob?.salary_range}</p>
+                        <p className="text-[11px] text-zinc-500">{generatedJob?.branch} • {generatedJob?.board} • {generatedJob ? salaryLabel(generatedJob) : ''}</p>
                       </div>
                       <button
                         type="button"

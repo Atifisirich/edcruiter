@@ -7,6 +7,7 @@ import { HIRING_TEAM } from '@/lib/permissions';
 import { checkRateLimit } from '@/lib/rateLimit';
 import { postingText } from '@/lib/jobPosting';
 import { cleanMode } from '@/lib/interviewMode';
+import { readVacancyPay } from '@/lib/vacancy';
 
 export async function POST(req: NextRequest) {
   try {
@@ -18,7 +19,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Generation limit reached for this hour.' }, { status: 429 });
     }
 
-    const { title, subject, board, branch, target_branch_id, experience, salary_range } = body;
+    const { title, subject, board, branch, target_branch_id, experience } = body;
+    const pay = readVacancyPay(body);
+    if (!pay.ok) return NextResponse.json({ success: false, error: pay.error }, { status: 400 });
     // Exact grades, when given, decide the segment text.
     const grades = cleanGrades(body.grades);
     const segment = grades.length ? segmentFromGrades(grades) : body.segment;
@@ -37,8 +40,10 @@ export async function POST(req: NextRequest) {
     // that belongs to a different school entirely.
     const campus = branchRecord?.name || branch || '';
     const campusLocation = branchRecord?.location || '';
-    const ctcRange = salary_range || '₹7.5 LPA – ₹9.5 LPA';
+    // Always a monthly figure; the form sends the two numbers.
+    const ctcRange = pay.patch.salary_range || (typeof body.salary_range === 'string' ? body.salary_range : '') || '';
     const jobId = `job_${Date.now()}`;
+    const postedAt = new Date().toISOString();
     const posting = postingText(subjectName, campus, segmentLevel, boardType, expBand);
 
     // Structured AI Job Description & Assessment Generation
@@ -53,7 +58,7 @@ export async function POST(req: NextRequest) {
       experience_required: expBand,
       salary_range: ctcRange,
       status: 'active',
-      created_at: new Date().toISOString(),
+      created_at: postedAt,
       ...posting,
       ai_assessment_rubric: {
         stage_1_mcqs: [
@@ -110,7 +115,11 @@ export async function POST(req: NextRequest) {
       target_branch_id: target_branch_id || undefined,
       experience_required: expBand,
       salary_range: ctcRange,
-      posted_date: 'Just now',
+      ...(pay.patch.salary_min_monthly ? { salary_min_monthly: pay.patch.salary_min_monthly } : {}),
+      ...(pay.patch.salary_max_monthly ? { salary_max_monthly: pay.patch.salary_max_monthly } : {}),
+      // The real date it went up, not "Just now", which stayed on forever.
+      posted_date: postedAt,
+      openings: pay.patch.openings ?? 1,
       description: jobDescription.summary,
       responsibilities: jobDescription.responsibilities,
       requirements: jobDescription.requirements,
@@ -119,6 +128,7 @@ export async function POST(req: NextRequest) {
       // school actually offers them. A school can add real ones by editing
       // the description directly.
       is_verified: true,
+      is_urgent: Boolean(pay.patch.is_urgent),
       status: 'active',
       ...(cleanMode(body.interview_mode) ? { interview_mode: cleanMode(body.interview_mode) } : {}),
       created_at: jobDescription.created_at

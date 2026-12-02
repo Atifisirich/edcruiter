@@ -8,6 +8,7 @@ import {
   Check, Filter, ArrowUpRight, Compass, ShieldCheck
 } from 'lucide-react';
 import { CURRICULA, followsBoard } from '@/lib/subjects';
+import { postedLabel, salaryLabel } from '@/lib/vacancy';
 
 interface MarketplaceJob {
   id: string;
@@ -21,7 +22,11 @@ interface MarketplaceJob {
   branch: string;
   experience_required: string;
   salary_range: string;
+  salary_min_monthly?: number;
+  salary_max_monthly?: number;
   posted_date: string;
+  created_at?: string;
+  openings?: number;
   is_urgent?: boolean;
   is_verified?: boolean;
   perks: string[];
@@ -56,7 +61,11 @@ export default function JobsMarketplacePage() {
           branch: j.branch,
           experience_required: j.experience_required,
           salary_range: j.salary_range,
-          posted_date: j.posted_date || 'Just now',
+          salary_min_monthly: j.salary_min_monthly,
+          salary_max_monthly: j.salary_max_monthly,
+          posted_date: j.posted_date || '',
+          created_at: j.created_at,
+          openings: j.openings,
           is_urgent: j.is_urgent,
           is_verified: j.is_verified !== false,
           perks: j.perks || [],
@@ -67,7 +76,8 @@ export default function JobsMarketplacePage() {
       .catch(() => {});
   }, []);
 
-  const catalog = schoolJobs;
+  // Urgent vacancies first, then the newest.
+  const catalog = [...schoolJobs].sort((a, b) => Number(!!b.is_urgent) - Number(!!a.is_urgent) || (b.created_at || '').localeCompare(a.created_at || ''));
 
   const filteredJobs = catalog.filter(job => {
     const matchesSearch = job.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -216,7 +226,10 @@ export default function JobsMarketplacePage() {
                           <span className="text-[10px] text-emerald-600 font-bold">✓</span>
                         )}
                       </div>
-                      <span className="text-[11px] text-slate-400 font-mono">{job.posted_date}</span>
+                      <span className="flex items-center gap-2">
+                        {job.is_urgent && <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-300">Urgent hiring</span>}
+                        <span className="text-[11px] text-slate-400">{postedLabel(job).replace(/ · .*/, '')}</span>
+                      </span>
                     </div>
 
                     {/* Role Title */}
@@ -250,8 +263,8 @@ export default function JobsMarketplacePage() {
                   {/* Bottom Row: Salary & CTA */}
                   <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
                     <div>
-                      <span className="text-[10px] text-slate-400 block font-medium">Annual Package</span>
-                      <strong className="text-xs font-mono font-bold text-emerald-700">{job.salary_range}</strong>
+                      <span className="text-[10px] text-slate-400 block font-medium">Monthly salary</span>
+                      <strong className="text-xs font-mono font-bold text-emerald-700">{salaryLabel(job)}</strong>
                     </div>
 
                     <Link

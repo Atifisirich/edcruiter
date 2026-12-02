@@ -10,6 +10,8 @@ import { canViewAll } from '@/lib/permissions';
 import type { ManagementReport, ReportRange } from '@/lib/managementReport';
 import type { PotState } from '@/lib/payGuide';
 import Link from 'next/link';
+import BranchOpeningsCard from '@/components/admin/BranchOpeningsCard';
+import type { PublicVacancy } from '@/lib/types';
 
 const RANGES: { key: ReportRange; label: string }[] = [
   { key: '7', label: 'Last 7 days' },
@@ -37,7 +39,9 @@ const TEMPLATE_LABEL: Record<string, string> = {
  * saved. School admin only.
  */
 export default function ReportsPage() {
-  const { schoolId, school, user, setSchool, toast } = useAdmin();
+  const { schoolId, school, user, setSchool, toast, candidates } = useAdmin();
+  const [jobs, setJobs] = useState<PublicVacancy[]>([]);
+  const [jobsLoaded, setJobsLoaded] = useState(false);
   const [range, setRange] = useState<ReportRange>('30');
   const [report, setReport] = useState<ManagementReport | null>(null);
   const [pay, setPay] = useState<{ id: string; name: string; pot: PotState | null; approved: number; waiting: number; average_monthly: number | null }[]>([]);
@@ -66,6 +70,16 @@ export default function ReportsPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- loads when the period changes; state is set after the fetch resolves
     void load(range);
   }, [load, range]);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/jobs?school_id=${encodeURIComponent(schoolId)}`)
+      .then((res) => (res.ok ? res.json() : { jobs: [] }))
+      .then((d) => { if (!cancelled) setJobs(d.jobs || []); })
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setJobsLoaded(true); });
+    return () => { cancelled = true; };
+  }, [schoolId]);
 
   if (user && !canViewAll(user.role)) {
     return <PageHeader title="Reports" description="Only the school admin and management can see this." />;
@@ -126,6 +140,9 @@ export default function ReportsPage() {
 
       {error && <p role="alert" className="text-sm font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3">{error}</p>}
       {loading && !r && <div className="h-56 rounded-2xl bg-slate-100 animate-pulse" />}
+
+      {/* Where the school still needs people, by campus: not tied to the period above. */}
+      <BranchOpeningsCard jobs={jobs} candidates={candidates} loading={!jobsLoaded} />
 
       {r && (
         <div className={loading ? 'opacity-60 transition-opacity space-y-6' : 'space-y-6'}>

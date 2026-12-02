@@ -6,6 +6,7 @@ import { cleanGrades, segmentFromGrades } from '@/lib/grades';
 import { assertSchoolActive, authErrorResponse, auditAsStaff, requireSchoolAccess } from '@/lib/auth';
 import { HIRING_TEAM, isAdmin } from '@/lib/permissions';
 import { cleanMode } from '@/lib/interviewMode';
+import { readVacancyPay } from '@/lib/vacancy';
 
 export async function GET(req: NextRequest) {
   try {
@@ -41,6 +42,10 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'title, subject and grades are required' }, { status: 400 });
     }
 
+    const pay = readVacancyPay(body);
+    if (!pay.ok) return NextResponse.json({ error: pay.error }, { status: 400 });
+    const postedAt = new Date().toISOString();
+
     const job: PublicVacancy = {
       // Reusing an id replaces that vacancy, which only the admin may do.
       id: (isAdmin(ctx.role) && body.id) || `job_${Date.now()}`,
@@ -55,17 +60,20 @@ export async function POST(req: NextRequest) {
       location: body.location || 'Hyderabad, Telangana',
       branch: body.branch,
       experience_required: body.experience_required || body.experience,
-      salary_range: body.salary_range,
-      posted_date: 'Just now',
+      salary_range: pay.patch.salary_range || body.salary_range,
+      ...(pay.patch.salary_min_monthly ? { salary_min_monthly: pay.patch.salary_min_monthly } : {}),
+      ...(pay.patch.salary_max_monthly ? { salary_max_monthly: pay.patch.salary_max_monthly } : {}),
+      posted_date: postedAt,
+      openings: pay.patch.openings ?? 1,
       description: body.description || body.summary || '',
       responsibilities: body.responsibilities,
       requirements: body.requirements,
       perks: body.perks,
       is_verified: true,
-      is_urgent: Boolean(body.is_urgent),
+      is_urgent: Boolean(pay.patch.is_urgent),
       status: 'active',
       ...(cleanMode(body.interview_mode) ? { interview_mode: cleanMode(body.interview_mode) } : {}),
-      created_at: new Date().toISOString()
+      created_at: postedAt
     };
 
     const saved = db.createJob(job);

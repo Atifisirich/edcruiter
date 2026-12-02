@@ -5,6 +5,7 @@ import { HIRING_TEAM } from '@/lib/permissions';
 import { cleanGrades, segmentFromGrades } from '@/lib/grades';
 import type { PublicVacancy } from '@/lib/types';
 import { cleanMode } from '@/lib/interviewMode';
+import { readVacancyPay } from '@/lib/vacancy';
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -44,7 +45,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       patch.grades = grades;
       patch.segment = segmentFromGrades(grades);
     }
-    for (const key of ['board', 'branch', 'location', 'experience_required', 'salary_range'] as const) {
+    for (const key of ['board', 'branch', 'location', 'experience_required'] as const) {
       const v = text(body[key], 120);
       if (v !== undefined) patch[key] = v;
     }
@@ -59,7 +60,12 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       const v = lines(body[key]);
       if (v !== undefined) patch[key] = v;
     }
-    if (typeof body.is_urgent === 'boolean') patch.is_urgent = body.is_urgent;
+    // Salary (monthly), openings and the urgent flag.
+    const pay = readVacancyPay(body);
+    if (!pay.ok) return NextResponse.json({ error: pay.error }, { status: 400 });
+    Object.assign(patch, pay.patch);
+    // A vacancy that predates the date being stored keeps the date it was created.
+    if (!job.posted_date || job.posted_date === 'Just now') patch.posted_date = job.created_at;
     if (body.status === 'active' || body.status === 'closed') patch.status = body.status;
     const mode = cleanMode(body.interview_mode);
     if (mode) patch.interview_mode = mode;

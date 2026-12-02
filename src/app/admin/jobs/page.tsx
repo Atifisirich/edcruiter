@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   Building2, Sparkles, Search, BookOpen, ArrowRight, Check,
-  MessageSquare, ExternalLink, Pencil, Trash2, Loader2, AlertTriangle
+  MessageSquare, ExternalLink, Pencil, Trash2, Loader2, AlertTriangle, Flame
 } from 'lucide-react';
 import AIJobGeneratorModal from '@/components/admin/AIJobGeneratorModal';
 import EditVacancyModal from '@/components/admin/EditVacancyModal';
@@ -16,7 +16,9 @@ import { inviteLength, MODE_LABEL, modeOf } from '@/lib/interviewMode';
 import { appliedTo } from '@/lib/vacancyCandidates';
 import SubjectCounts from '@/components/admin/SubjectCounts';
 import { countBySubject } from '@/lib/subjectGroups';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import BranchOpeningsCard from '@/components/admin/BranchOpeningsCard';
+import { filledCount, openingsOf, postedLabel, postedAt, salaryLabel } from '@/lib/vacancy';
 import { countByTab } from '@/lib/candidateProgress';
 import type { PublicVacancy } from '@/lib/types';
 
@@ -32,7 +34,13 @@ export default function SchoolJobsPage() {
   const [deleting, setDeleting] = useState<PublicVacancy | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState('');
-  const [selectedBranch, setSelectedBranch] = useState('ALL');
+  const campusParam = useSearchParams().get('campus');
+  const [selectedBranch, setSelectedBranch] = useState(campusParam || 'ALL');
+  const [statusFilter, setStatusFilter] = useState<'open' | 'closed' | 'all'>('open');
+  const [sortBy, setSortBy] = useState<'urgent' | 'newest' | 'oldest' | 'most_open'>('urgent');
+  // Read once the page is up, so the "2 days ago" text does not differ between server and browser.
+  const [now, setNow] = useState(0);
+  useEffect(() => { const t = window.setTimeout(() => setNow(Date.now()), 0); return () => window.clearTimeout(t); }, []);
   const [searchQuery, setSearchQuery] = useState('');
   const [copiedJobId, setCopiedJobId] = useState<string | null>(null);
 
@@ -103,12 +111,24 @@ export default function SchoolJobsPage() {
     }
   };
 
-  const filteredJobs = jobs.filter((j) => {
-    const matchesBranch = selectedBranch === 'ALL' || (j.branch || '').toLowerCase().includes(selectedBranch.toLowerCase());
-    const q = searchQuery.toLowerCase();
-    const matchesSearch = j.title.toLowerCase().includes(q) || j.subject.toLowerCase().includes(q);
-    return matchesBranch && matchesSearch;
-  });
+  const left = (j: PublicVacancy) => (j.status === 'closed' ? 0 : Math.max(openingsOf(j) - filledCount(j, candidates), 0));
+  const filteredJobs = jobs
+    .filter((j) => {
+      const matchesBranch = selectedBranch === 'ALL' || (j.branch || '').toLowerCase().includes(selectedBranch.toLowerCase());
+      const q = searchQuery.toLowerCase();
+      const matchesSearch = j.title.toLowerCase().includes(q) || j.subject.toLowerCase().includes(q);
+      const matchesStatus = statusFilter === 'all' || (statusFilter === 'closed' ? j.status === 'closed' : j.status !== 'closed');
+      return matchesBranch && matchesSearch && matchesStatus;
+    })
+    .sort((a, b) => {
+      const when = (j: PublicVacancy) => postedAt(j)?.getTime() ?? 0;
+      if (sortBy === 'oldest') return when(a) - when(b);
+      if (sortBy === 'most_open') return left(b) - left(a) || when(b) - when(a);
+      if (sortBy === 'newest') return when(b) - when(a);
+      // Urgent ones with places left first, then the rest newest first.
+      const urgent = (j: PublicVacancy) => (j.is_urgent && left(j) > 0 ? 1 : 0);
+      return urgent(b) - urgent(a) || when(b) - when(a);
+    });
 
   const openJobs = jobs.filter((j) => j.status !== 'closed');
   const totals = jobs.reduce(
@@ -122,6 +142,7 @@ export default function SchoolJobsPage() {
     { applicants: 0, ready: 0, shortlisted: 0 }
   );
   const campusCount = new Set(openJobs.map((j) => j.branch).filter(Boolean)).size;
+  const placesLeft = openJobs.reduce((n, j) => n + left(j), 0);
 
   return (
     <div>
@@ -192,7 +213,7 @@ export default function SchoolJobsPage() {
             <span className="text-[10px] uppercase font-bold text-slate-500 block">Open vacancies</span>
             <div className="text-2xl sm:text-3xl font-black font-mono text-indigo-600">{openJobs.length}</div>
             <span className="text-[11px] text-slate-500 font-medium">
-              {campusCount} campus{campusCount === 1 ? '' : 'es'}
+              {placesLeft} {placesLeft === 1 ? 'place' : 'places'} to fill · {campusCount} campus{campusCount === 1 ? '' : 'es'}
             </span>
           </div>
 
@@ -218,6 +239,8 @@ export default function SchoolJobsPage() {
         {/* Every candidate by subject, whether or not they came through a vacancy. */}
         <SubjectCounts counts={countBySubject(candidates)} onPick={(key) => router.push(`/admin/candidates?subject=${encodeURIComponent(key)}`)} />
 
+        <BranchOpeningsCard jobs={jobs} candidates={candidates} loading={!jobsLoaded} />
+
         {/* Filter & Search Bar */}
         <div className="flex flex-wrap items-center justify-between gap-4 p-4 rounded-2xl bg-white border border-slate-200 shadow-xs">
           <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl text-xs font-bold flex-wrap">
@@ -233,6 +256,20 @@ export default function SchoolJobsPage() {
                 {b === 'ALL' ? 'All Campuses' : b}
               </button>
             ))}
+          </div>
+
+          <div className="flex items-center gap-2 text-xs">
+            <select aria-label="Show" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)} className="px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-300 font-semibold text-slate-700">
+              <option value="open">Open vacancies</option>
+              <option value="closed">Closed</option>
+              <option value="all">All</option>
+            </select>
+            <select aria-label="Sort by" value={sortBy} onChange={(e) => setSortBy(e.target.value as typeof sortBy)} className="px-2.5 py-2 rounded-xl bg-slate-50 border border-slate-300 font-semibold text-slate-700">
+              <option value="urgent">Urgent first</option>
+              <option value="newest">Newest first</option>
+              <option value="oldest">Oldest first</option>
+              <option value="most_open">Most places left</option>
+            </select>
           </div>
 
           <div className="relative flex-1 max-w-md">
@@ -286,6 +323,9 @@ export default function SchoolJobsPage() {
                       <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold border ${closed ? 'bg-slate-100 text-slate-600 border-slate-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200'}`}>
                         {closed ? 'Closed' : 'Active'}
                       </span>
+                      {job.is_urgent && !closed && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-300"><Flame className="w-3 h-3" /> Urgent</span>
+                      )}
                       {modeOf(job) !== 'five_stage' && (
                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">{MODE_LABEL[modeOf(job)]}</span>
                       )}
@@ -326,9 +366,14 @@ export default function SchoolJobsPage() {
                       <span>{job.experience_required}</span>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <span className="text-slate-400 font-mono">CTC:</span>
-                      <strong className="text-slate-900 font-mono">{job.salary_range}</strong>
+                      <span className="text-slate-400 font-mono">Pay:</span>
+                      <strong className="text-slate-900 font-mono">{salaryLabel(job)}</strong>
                     </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 font-medium">
+                    <span>{now ? postedLabel(job, now) : postedLabel(job)}</span>
+                    <span><strong className="text-slate-900 font-mono">{Math.min(filledCount(job, candidates), openingsOf(job))}</strong> of <strong className="text-slate-900 font-mono">{openingsOf(job)}</strong> {openingsOf(job) === 1 ? 'opening' : 'openings'} filled</span>
                   </div>
 
                   {/* Candidate funnel for this vacancy */}

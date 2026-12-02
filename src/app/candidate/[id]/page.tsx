@@ -1144,6 +1144,15 @@ export default function CandidateAssessmentPage({ params }: PageProps) {
                   </select>
                 </div>
 
+                {/* Applied through a vacancy: the vacancy already decided the subject and grades, so they are shown, not asked again. */}
+                {candidate?.job_id ? (
+                  <div className="sm:col-span-2 rounded-2xl bg-indigo-50 border border-indigo-100 px-4 py-3 text-indigo-950">
+                    <span className="block text-xs font-bold uppercase tracking-wide text-indigo-700">You are applying for</span>
+                    <strong className="block text-sm">{identityData.applied_subject}{identityData.applied_segment ? ` · ${identityData.applied_segment}` : ''}</strong>
+                    <span className="block text-xs text-indigo-900/70">Set by the vacancy you applied to.</span>
+                  </div>
+                ) : (
+                <>
                 <div>
                   <label className="block text-slate-600 font-bold mb-1.5">
                     Subject you are applying for <span className="text-indigo-600">*</span>
@@ -1179,6 +1188,8 @@ export default function CandidateAssessmentPage({ params }: PageProps) {
                     })()}
                   </select>
                 </div>
+                </>
+                )}
               </div>
 
               {/* PDF Resume Uploader */}
