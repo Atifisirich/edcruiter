@@ -5,7 +5,7 @@ import { HIRING_TEAM } from '@/lib/permissions';
 import { cleanGrades, segmentFromGrades } from '@/lib/grades';
 import type { PublicVacancy } from '@/lib/types';
 import { cleanMode } from '@/lib/interviewMode';
-import { readVacancyPay } from '@/lib/vacancy';
+import { readVacancyPay, withMonthlySalary } from '@/lib/vacancy';
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -15,7 +15,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
     if (!job || job.status === 'closed' || !db.isSchoolActive(job.school_id)) {
       return NextResponse.json({ error: 'Vacancy not found' }, { status: 404 });
     }
-    return NextResponse.json({ job });
+    return NextResponse.json({ job: withMonthlySalary(job) });
   } catch {
     return NextResponse.json({ error: 'Failed to load vacancy' }, { status: 500 });
   }

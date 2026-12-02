@@ -411,7 +411,7 @@ function JobsPanel({ playing }: { playing: boolean }) {
               ref={salaryRef}
               className={`p-2 rounded-xl border font-bold min-h-[34px] ${phase >= 2 ? 'bg-indigo-50 border-indigo-300 text-slate-900' : 'bg-slate-50 border-slate-200 text-slate-400'}`}
             >
-              {phase >= 2 ? '₹7.8–9.5 LPA · Manneguda' : 'Salary & campus'}
+              {phase >= 2 ? '₹65,000–79,000 / month · Manneguda' : 'Salary & campus'}
             </div>
           </label>
         </div>

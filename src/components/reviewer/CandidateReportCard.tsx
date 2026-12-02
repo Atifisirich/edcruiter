@@ -536,7 +536,7 @@ export default function CandidateReportCard({ candidate, stageResults, proctorin
               <div className="space-y-2 pt-1">
                 <input
                   type="text"
-                  placeholder="Final Offered Salary (e.g. 7.8 LPA)"
+                  placeholder="Final offered salary a month (e.g. 65000)"
                   value={offeredSalary}
                   onChange={e => setOfferedSalary(e.target.value)}
                   className="w-full p-2 rounded-xl bg-[#09090b] border border-white/10 text-white text-[11px]"

@@ -194,3 +194,11 @@ export function urgentOpenings(jobs: PublicVacancy[], candidates: Candidate[]): 
   }
   return out.sort((a, b) => (postedAt(a.job)?.getTime() ?? 0) - (postedAt(b.job)?.getTime() ?? 0));
 }
+
+/** A vacancy as the API returns it: pay always in months, even when it was saved as "7.8 LPA". */
+export function withMonthlySalary<T extends PublicVacancy>(job: T): T {
+  const { min, max } = salaryBounds(job);
+  const label = monthlyRange(min, max);
+  if (!label) return job;
+  return { ...job, salary_range: label, ...(min ? { salary_min_monthly: min } : {}), ...(max ? { salary_max_monthly: max } : {}) };
+}

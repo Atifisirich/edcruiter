@@ -6,7 +6,7 @@ import { cleanGrades, segmentFromGrades } from '@/lib/grades';
 import { assertSchoolActive, authErrorResponse, auditAsStaff, requireSchoolAccess } from '@/lib/auth';
 import { HIRING_TEAM, isAdmin } from '@/lib/permissions';
 import { cleanMode } from '@/lib/interviewMode';
-import { readVacancyPay } from '@/lib/vacancy';
+import { readVacancyPay, withMonthlySalary } from '@/lib/vacancy';
 
 export async function GET(req: NextRequest) {
   try {
@@ -15,13 +15,13 @@ export async function GET(req: NextRequest) {
 
     // Without school_id this is the public job board — no auth required.
     if (!schoolId) {
-      return NextResponse.json({ jobs: db.getPublicJobs() });
+      return NextResponse.json({ jobs: db.getPublicJobs().map(withMonthlySalary) });
     }
 
     // With school_id this is a school's own vacancy list, which can include
     // drafts and closed postings — staff of that school only.
     const ctx = await requireSchoolAccess(schoolId);
-    return NextResponse.json({ jobs: db.getJobsBySchool(ctx.schoolId) });
+    return NextResponse.json({ jobs: db.getJobsBySchool(ctx.schoolId).map(withMonthlySalary) });
   } catch (error) {
     return authErrorResponse(error) ?? NextResponse.json({ error: 'Failed to list vacancies' }, { status: 500 });
   }

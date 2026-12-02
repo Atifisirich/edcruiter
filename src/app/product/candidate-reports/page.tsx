@@ -144,7 +144,7 @@ export default function CandidateReportsProductPage() {
                 <div className="p-2.5 rounded-xl bg-orange-50 dark:bg-orange-950/30 border border-orange-200 dark:border-orange-500/30 flex justify-between items-center">
                   <div>
                     <strong className="text-orange-800 dark:text-orange-300 block">Stage 3: COO Offer Letter</strong>
-                    <span className="text-[10px] text-zinc-500">₹7.8 LPA Package</span>
+                    <span className="text-[10px] text-zinc-500">₹65,000 / month</span>
                   </div>
                   <span className="text-[10px] font-bold text-orange-600 font-mono">READY</span>
                 </div>
