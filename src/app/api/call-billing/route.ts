@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
           custom_price: s.screening_call_price_per_min_inr !== undefined, reminded_at: s.payment_reminder?.sent_at ?? null, ...summary,
         };
       });
-      return NextResponse.json({ schools });
+      return NextResponse.json({ schools, gst: platformBilling().gst });
     }
     const ctx = await requireSchoolAccess(schoolId, { anyOf: ['SCHOOL_ADMIN'], managementView: true });
     const school = db.getSchoolById(ctx.schoolId);

@@ -9,7 +9,7 @@ import TopUpPanel from '@/components/admin/callSpend/TopUpPanel';
 import BillRow, { callsText, csvOf, Working, type Charge, type PayTo, type SchoolBill } from '@/components/admin/callSpend/BillRow';
 import { dayText, lengthText, periodText, timeText } from '@/components/admin/callSpend/format';
 import { addDays, formatInr, money, planLabel } from '@/lib/callBilling';
-import { gstNote } from '@/lib/callTopups';
+import { gstNote, gstSplit } from '@/lib/callTopups';
 import type { CallBillingPlan, CallBillLine, PlatformBilling } from '@/lib/types';
 
 interface Spend {
@@ -125,6 +125,8 @@ export default function AiSpendPage() {
   if (!data || !view) return <>{header}<p className="text-sm text-slate-500">Loading…</p></>;
 
   const total = money(view.charges.reduce((n, c) => n + c.amount_inr, 0));
+  const withGst = gstSplit(total, data.gst);
+  const nextBill = gstSplit(data.current.amount_inr, data.gst);
   const minutes = view.charges.reduce((n, c) => n + c.minutes, 0);
 
   return (
@@ -142,7 +144,7 @@ export default function AiSpendPage() {
       )}
 
       {data.payment_mode === 'postpaid' && <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Not billed yet" value={formatInr(data.current.amount_inr)} hint={`${data.current.minutes} min · ${callsText(data.current.calls)}`} Icon={IndianRupee} />
+        <StatCard label="Not billed yet" value={formatInr(nextBill.total_inr)} hint={`${data.current.minutes} min · ${callsText(data.current.calls)}${data.gst === 'none' ? '' : ' · with GST'}`} Icon={IndianRupee} />
         <StatCard label="To be paid" value={formatInr(data.due_inr)} hint={data.due_inr > 0 ? 'Across your unpaid bills' : 'Nothing is waiting'} Icon={ReceiptText} tone={data.due_inr > 0 ? 'amber' : 'emerald'} />
         <StatCard label="Next bill on" value={dayText(data.period.end)} hint={`Covers ${periodText(data.period.start, data.period.end)}`} Icon={CalendarClock} tone="slate" />
         <StatCard label="Rate" value={formatInr(data.price_per_min_inr)} hint={`Per started minute${gstNote(data.gst)}`} Icon={Clock} tone="slate" />
@@ -162,7 +164,15 @@ export default function AiSpendPage() {
       {data.current.lines.length > 0 && (
         <Card>
           <CardHeader title="On your next bill so far" />
-          <div className="max-w-md"><Working lines={data.current.lines} /></div>
+          <div className="max-w-md">
+            <Working lines={data.current.lines} />
+            {data.gst !== 'none' && (
+              <dl className="mt-2 space-y-1 border-t border-slate-200 pt-2 text-sm tabular-nums text-slate-700">
+                <div className="flex justify-between gap-4"><dt>{data.gst === 'added' ? 'GST 18%' : 'Includes GST 18%'}</dt><dd>{formatInr(nextBill.gst_inr)}</dd></div>
+                <div className="flex justify-between gap-4 font-semibold text-slate-900"><dt>Total with GST</dt><dd>{formatInr(nextBill.total_inr)}</dd></div>
+              </dl>
+            )}
+          </div>
         </Card>
       )}
 
@@ -173,7 +183,7 @@ export default function AiSpendPage() {
             {RANGES.filter((r) => r.key !== 'cycle' || data.payment_mode === 'postpaid').map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
           </select>
         </label>
-        <p className="text-sm text-slate-600 tabular-nums">{callsText(view.charges.length)} · {minutes} min · <strong className="text-slate-900">{formatInr(total)}</strong></p>
+        <p className="text-sm text-slate-600 tabular-nums">{callsText(view.charges.length)} · {minutes} min · <strong className="text-slate-900">{formatInr(withGst.total_inr)}</strong>{data.gst === 'none' ? '' : <span className="text-slate-500"> with GST ({formatInr(withGst.subtotal_inr)} + {formatInr(withGst.gst_inr)})</span>}</p>
       </div>
 
       <p className="-mt-2 text-xs text-slate-500">
@@ -214,7 +224,7 @@ export default function AiSpendPage() {
                     <th className={`${th} ${num}`}>Call length</th>
                     <th className={`${th} ${num}`}>Billed min</th>
                     <th className={`${th} ${num}`}>Rate</th>
-                    <th className={`${th} ${num}`}>Amount</th>
+                    <th className={`${th} ${num}`}>Amount{data.gst === 'added' ? ' before GST' : ''}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">

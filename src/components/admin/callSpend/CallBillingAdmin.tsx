@@ -9,7 +9,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { ReceiptIndianRupee } from 'lucide-react';
 import { Badge, buttonClass, inputClass } from '@/components/admin/ui';
 import { formatInr, MAX_CYCLE_DAYS } from '@/lib/callBilling';
-import type { CallBill, CallBillingPlan } from '@/lib/types';
+import { gstNote, gstSplit } from '@/lib/callTopups';
+import type { CallBill, CallBillingPlan, PlatformBilling } from '@/lib/types';
 import { dayText, periodText } from './format';
 import TopUpAdmin from './TopUpAdmin';
 
@@ -41,7 +42,7 @@ async function send(method: 'PUT' | 'PATCH', schoolId: string, body: unknown, ro
   if (!res.ok) throw new Error(data.error || 'Could not save.');
 }
 
-function SchoolBilling({ row, onChanged }: { row: Row; onChanged: () => Promise<void> }) {
+function SchoolBilling({ row, gst, onChanged }: { row: Row; gst: PlatformBilling['gst']; onChanged: () => Promise<void> }) {
   const [price, setPrice] = useState(String(row.price_per_min_inr));
   const [choice, setChoice] = useState<Choice>(choiceOf(row.plan));
   const [days, setDays] = useState(String(row.plan.days));
@@ -123,7 +124,7 @@ function SchoolBilling({ row, onChanged }: { row: Row; onChanged: () => Promise<
 
   const billPast = () => {
     const f = row.unbilled_free;
-    if (!window.confirm(`Bill ${row.name} for ${f.calls} earlier calls (${f.minutes} minutes, ${formatInr(f.amount_inr)}) that are free right now? The school will see this bill as money to pay.`)) return;
+    if (!window.confirm(`Bill ${row.name} for ${f.calls} earlier calls (${f.minutes} minutes, ${formatInr(f.amount_inr)}${gstNote(gst)} = ${formatInr(gstSplit(f.amount_inr, gst).total_inr)}) that are free right now? The school will see this bill as money to pay.`)) return;
     void run(() => send('PATCH', row.id, { bill_past_calls: true }), 'Bill raised.');
   };
 
@@ -144,7 +145,7 @@ function SchoolBilling({ row, onChanged }: { row: Row; onChanged: () => Promise<
           {row.payment_mode === null && 'Billing not set up: calls are not charged'}
           {row.payment_mode === 'prepaid' && <>Prepaid · <strong className={row.minutes_left <= 0 ? 'text-rose-700' : 'text-slate-900'}>{row.minutes_left} minutes left</strong></>}
           {row.payment_mode === 'postpaid' && <>
-            Not billed yet <strong className="text-slate-900">{formatInr(row.current.amount_inr)}</strong> ({row.current.minutes} min)
+            Not billed yet <strong className="text-slate-900">{formatInr(gstSplit(row.current.amount_inr, gst).total_inr)}</strong>{gst === 'none' ? '' : ' with GST'} ({row.current.minutes} min)
             {' · '}Next bill {dayText(row.period.end)}
           </>}
           {row.due_inr > 0 && <>{' · '}To be paid <strong className="text-amber-700">{formatInr(row.due_inr)}</strong></>}
@@ -190,7 +191,7 @@ function SchoolBilling({ row, onChanged }: { row: Row; onChanged: () => Promise<
         </button>
         {owes && <button type="button" onClick={remind} disabled={busy} className={buttonClass('secondary', 'sm')}>Send payment reminder</button>}
         {row.unbilled_free.calls > 0 && <button type="button" onClick={billPast} disabled={busy} className={buttonClass('secondary', 'sm')}>
-          Bill earlier calls ({formatInr(row.unbilled_free.amount_inr)})
+          Bill earlier calls ({formatInr(gstSplit(row.unbilled_free.amount_inr, gst).total_inr)}{gst === 'none' ? '' : ' with GST'})
         </button>}
         {message && <span role="status" className={`text-xs font-semibold ${message.ok ? 'text-emerald-700' : 'text-rose-700'}`}>{message.text}</span>}
       </form>
@@ -225,6 +226,7 @@ function SchoolBilling({ row, onChanged }: { row: Row; onChanged: () => Promise<
 
 export default function CallBillingAdmin() {
   const [rows, setRows] = useState<Row[] | null>(null);
+  const [gst, setGst] = useState<PlatformBilling['gst']>('added');
   const [error, setError] = useState('');
 
   const load = useCallback(async () => {
@@ -233,6 +235,7 @@ export default function CallBillingAdmin() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not load the call billing.');
       setRows(data.schools);
+      if (data.gst) setGst(data.gst);
       setError('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load the call billing.');
@@ -258,7 +261,7 @@ export default function CallBillingAdmin() {
       {!rows && !error && <p className="text-sm text-slate-500">Loading…</p>}
       {rows && (
         <ul className="divide-y divide-slate-100">
-          {rows.map((r) => <SchoolBilling key={r.id} row={r} onChanged={load} />)}
+          {rows.map((r) => <SchoolBilling key={r.id} row={r} gst={gst} onChanged={load} />)}
         </ul>
       )}
     </div>
