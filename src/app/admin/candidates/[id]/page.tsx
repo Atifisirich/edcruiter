@@ -7,6 +7,7 @@ import type { Candidate } from '@/lib/types';
 import CandidateProfileModal from '@/components/reviewer/CandidateProfileModal';
 import DeleteCandidatesDialog from '@/components/admin/DeleteCandidatesDialog';
 import ScreeningCallPanel from '@/components/admin/ScreeningCallPanel';
+import CandidateWorkspace from '@/components/admin/CandidateWorkspace';
 import AiInterviewPanel from '@/components/admin/AiInterviewPanel';
 import { useAdmin } from '@/components/admin/adminContext';
 import { buttonClass } from '@/components/admin/ui';
@@ -55,6 +56,13 @@ export default function CandidateReportPage() {
   // Deleting stays with the school admin and HR; management cannot delete.
   const canDelete = isHiringTeam(user?.role) && !!candidate;
 
+  // Back goes to the page the recruiter came from (for example a lead list), not always the Candidates list.
+  const goBack = () => {
+    const from = new URLSearchParams(window.location.search).get('from') || '';
+    const safe = from.startsWith('/admin/') && !from.startsWith('//') && !from.includes('\\');
+    router.push(safe ? from : '/admin/candidates');
+  };
+
   return (
     <>
       {nr && candidate && (
@@ -77,9 +85,11 @@ export default function CandidateReportPage() {
         layout="page"
         isOpen
         candidateId={id}
-        onClose={() => router.push('/admin/candidates')}
+        onClose={goBack}
         renderInterview={candidate ? (onChange) => <AiInterviewPanel candidateId={candidate.id} candidateName={candidate.name} onChange={onChange} mode={candidate.interview_mode} onModeChange={async () => { await refresh(); if (!inMain) await loadSetAside(); }} /> : undefined}
       />
+
+      {candidate && <div className="mt-6"><CandidateWorkspace candidateId={candidate.id} candidateName={candidate.name} /></div>}
 
       {candidate && <ScreeningCallPanel candidateId={candidate.id} candidateName={candidate.name} />}
 
@@ -100,7 +110,7 @@ export default function CandidateReportPage() {
         <DeleteCandidatesDialog
           candidates={[candidate]}
           onClose={() => setConfirming(false)}
-          onDeleted={() => router.push('/admin/candidates')}
+          onDeleted={goBack}
         />
       )}
     </>

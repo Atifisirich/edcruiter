@@ -4,7 +4,7 @@ import NotificationBell from '@/components/shared/NotificationBell';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { KeyRound, Activity, Briefcase, CalendarCheck2, CheckCircle2, ClipboardCheck, ChevronDown, CloudUpload, FileCheck2, LayoutDashboard, LogOut, Menu, MessageSquare, PhoneCall, Plus, Settings, ShieldCheck, TriangleAlert, UserPlus, Users, UsersRound, X, XCircle, Globe, BarChart3, Wallet, FileText, ReceiptIndianRupee, Store } from 'lucide-react';
+import { KeyRound, AlarmClock, Activity, Briefcase, CalendarCheck2, CheckCircle2, ClipboardCheck, ChevronDown, CloudUpload, FileCheck2, LayoutDashboard, LogOut, Menu, MessageSquare, PhoneCall, Plus, Settings, ShieldCheck, TriangleAlert, UserPlus, Users, UsersRound, X, XCircle, Globe, BarChart3, Wallet, FileText, ReceiptIndianRupee, Store } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import BrandMark from '@/components/shared/BrandMark';
 import PaymentReminder from '@/components/admin/callSpend/PaymentReminder';
@@ -41,6 +41,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
     items: [
       { href: '/admin', label: 'Overview', Icon: LayoutDashboard, for: ['admin', 'hr', 'reviewer'] },
       { href: '/admin/candidates', label: 'Candidates', Icon: Users, for: ['admin', 'hr', 'reviewer'] },
+      { href: '/admin/follow-ups', label: 'My follow-ups', Icon: AlarmClock, for: ['admin', 'hr', 'reviewer'] },
       { href: '/admin/leads', label: 'Lead screening', Icon: PhoneCall, for: ['admin', 'hr'] },
       { href: '/reviewer/me', label: 'My reviews', Icon: ClipboardCheck, for: ['reviewer'], managementToo: true },
       { href: '/admin/jobs', label: 'Vacancies', Icon: Briefcase, for: ['admin', 'hr'] },
@@ -141,7 +142,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     const start = window.setTimeout(() => void refresh(), 0);
     fetch('/api/auth/me')
       .then((r) => (r.ok ? r.json() : null))
-      .then((me) => { if (me) setUser({ name: me.name, email: me.email, role: me.role, also_management: me.also_management === true }); })
+      .then((me) => { if (me) setUser({ id: me.id, name: me.name, email: me.email, role: me.role, also_management: me.also_management === true }); })
       .catch(() => { /* the pages handle being signed out */ });
     return () => window.clearTimeout(start);
   }, [refresh]);

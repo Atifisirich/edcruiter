@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { CallBill, CallCharge, CallTopup, PlatformBilling, OnlineOrder, LeadList, PolicyChangeRequest, AccessRequest, ScreeningCall, SupportMessage, StageAttempt, School, User, Account, Candidate, StageResult, ProctoringEvent, AuditLogEntry, HRPolicyDocument, RubricTemplate, QuestionnaireItem, StageKey, EvaluationRecord, PublicVacancy, AssessmentPack, WhatsAppMessageLog, MessagingConsent, MessageWindow, UploadOwner, DeletionRequest, ScheduledInterview, AvailabilitySlot, AppNotification } from './types';
+import { CallBill, CallCharge, CallTopup, PlatformBilling, OnlineOrder, LeadList, PolicyChangeRequest, AccessRequest, ScreeningCall, SupportMessage, StageAttempt, School, User, Account, Candidate, StageResult, ProctoringEvent, AuditLogEntry, HRPolicyDocument, RubricTemplate, QuestionnaireItem, StageKey, EvaluationRecord, PublicVacancy, AssessmentPack, WhatsAppMessageLog, MessagingConsent, MessageWindow, UploadOwner, DeletionRequest, ScheduledInterview, AvailabilitySlot, AppNotification, CandidateNote, FollowUp, CandidateOwnership, WorkspaceEvent } from './types';
 import type { TeachingProfile } from './teachingProfile';
 import type { BankState } from './testBank';
 import { candidateMatchesIdentifier } from './candidateMatch';
@@ -43,6 +43,10 @@ interface DatabaseSchema {
   supportMessages?: SupportMessage[];
   policyChanges?: PolicyChangeRequest[];
   accessRequests?: AccessRequest[];
+  candidateNotes?: CandidateNote[];
+  followUps?: FollowUp[];
+  ownerships?: CandidateOwnership[];
+  workspaceEvents?: WorkspaceEvent[];
 }
 
 const DATA_DIR = path.join(process.cwd(), 'data');
@@ -660,6 +664,11 @@ class DB {
       if (this.data.screeningCalls) {
         this.data.screeningCalls = this.data.screeningCalls.filter(c => c.candidate_id !== candidateId);
       }
+      // The workspace goes with the candidate; the audit log keeps the line that the candidate was deleted.
+      if (this.data.candidateNotes) this.data.candidateNotes = this.data.candidateNotes.filter(n => n.candidate_id !== candidateId);
+      if (this.data.followUps) this.data.followUps = this.data.followUps.filter(f => f.candidate_id !== candidateId);
+      if (this.data.ownerships) this.data.ownerships = this.data.ownerships.filter(o => o.candidate_id !== candidateId);
+      if (this.data.workspaceEvents) this.data.workspaceEvents = this.data.workspaceEvents.filter(e => e.candidate_id !== candidateId);
       this.save();
       return true;
     }
@@ -1303,6 +1312,74 @@ class DB {
     const removed = (this.data.availabilitySlots.length ?? 0) !== before;
     if (removed) this.save();
     return removed;
+  }
+
+  // --- Candidate workspace: notes, owner, follow-ups ---
+  // Notes can only be added. There is deliberately no method that edits or removes one.
+
+  addCandidateNote(n: CandidateNote): CandidateNote {
+    (this.data.candidateNotes ??= []).push(n);
+    this.save();
+    return n;
+  }
+
+  getCandidateNotes(schoolId: string, candidateId: string): CandidateNote[] {
+    return (this.data.candidateNotes ?? []).filter((n) => n.school_id === schoolId && n.candidate_id === candidateId).sort((a, b) => a.seq - b.seq);
+  }
+
+  getCandidateNote(id: string): CandidateNote | undefined {
+    return (this.data.candidateNotes ?? []).find((n) => n.id === id);
+  }
+
+  addWorkspaceEvent(e: WorkspaceEvent): WorkspaceEvent {
+    (this.data.workspaceEvents ??= []).push(e);
+    this.save();
+    return e;
+  }
+
+  getWorkspaceEvents(schoolId: string, candidateId: string): WorkspaceEvent[] {
+    return (this.data.workspaceEvents ?? []).filter((e) => e.school_id === schoolId && e.candidate_id === candidateId);
+  }
+
+  getOwnership(candidateId: string): CandidateOwnership | undefined {
+    return (this.data.ownerships ?? []).find((o) => o.candidate_id === candidateId);
+  }
+
+  getOwnerships(schoolId: string): CandidateOwnership[] {
+    return (this.data.ownerships ?? []).filter((o) => o.school_id === schoolId);
+  }
+
+  /** Replaces a candidate's ownership record (creating it the first time). */
+  saveOwnership(o: CandidateOwnership): CandidateOwnership {
+    const list = (this.data.ownerships ??= []);
+    const at = list.findIndex((x) => x.candidate_id === o.candidate_id);
+    if (at >= 0) list[at] = o; else list.push(o);
+    this.save();
+    return o;
+  }
+
+  addFollowUp(f: FollowUp): FollowUp {
+    (this.data.followUps ??= []).push(f);
+    this.save();
+    return f;
+  }
+
+  getFollowUp(id: string): FollowUp | undefined {
+    return (this.data.followUps ?? []).find((f) => f.id === id);
+  }
+
+  getFollowUps(schoolId: string, filter?: { candidateId?: string; ownerId?: string }): FollowUp[] {
+    return (this.data.followUps ?? []).filter((f) => f.school_id === schoolId
+      && (!filter?.candidateId || f.candidate_id === filter.candidateId)
+      && (!filter?.ownerId || f.owner.id === filter.ownerId));
+  }
+
+  updateFollowUp(id: string, patch: Partial<FollowUp>): FollowUp | undefined {
+    const f = (this.data.followUps ?? []).find((x) => x.id === id);
+    if (!f) return undefined;
+    Object.assign(f, patch, { id: f.id, school_id: f.school_id, candidate_id: f.candidate_id });
+    this.save();
+    return f;
   }
 
   // --- In-app notices (the bell) ---

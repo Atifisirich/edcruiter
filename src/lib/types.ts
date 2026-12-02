@@ -1133,13 +1133,100 @@ export interface AppNotification {
   id: string;
   school_id: string;
   user_id: string;
-  kind: 'access_request' | 'access_decided' | 'interview_scheduled' | 'interview_cancelled' | 'review_allocated' | 'review_submitted' | 'pay_approval' | 'pay_decided';
+  kind: 'access_request' | 'access_decided' | 'interview_scheduled' | 'interview_cancelled' | 'review_allocated' | 'review_submitted' | 'pay_approval' | 'pay_decided'
+    | 'note_mention' | 'handover_request' | 'handover_decided' | 'candidate_assigned' | 'follow_up_due';
   title: string;
   body: string;
   /** Where the notice takes them. */
   href?: string;
   created_at: string;
   read_at?: string;
+}
+
+// --- The candidate workspace: shared notes, who owns the candidate, and follow-ups. See workspace.ts. ---
+
+export type NoteKind = 'call' | 'callback' | 'request' | 'availability' | 'objection' | 'info' | 'plan' | 'decision' | 'discussion' | 'correction';
+
+/** A person as written into a record, so the record still reads right if they are renamed or leave. */
+export interface WorkspacePerson { id: string; name: string; role: UserRole | string }
+
+/**
+ * One note on a candidate. Notes are never edited or deleted: there is no route that does either.
+ * A mistake is put right with a new note that points back (`corrects`). Each note carries a hash
+ * of the one before it for the same candidate, so a change made behind the app's back shows up.
+ */
+export interface CandidateNote {
+  id: string;
+  school_id: string;
+  candidate_id: string;
+  /** 1, 2, 3 … for this candidate, in the order written. */
+  seq: number;
+  kind: NoteKind;
+  body: string;
+  author: WorkspacePerson;
+  created_at: string;
+  /** The note this one answers, for a thread. */
+  reply_to?: string;
+  /** The note this one puts right. */
+  corrects?: string;
+  mentions?: { id: string; name: string }[];
+  /** The follow-up that was set together with this note. */
+  follow_up_id?: string;
+  prev_hash: string;
+  hash: string;
+}
+
+/** A thing to do about a candidate at a time. Unlike a note it is worked on, so it changes, and every change is kept. */
+export interface FollowUp {
+  id: string;
+  school_id: string;
+  candidate_id: string;
+  note_id?: string;
+  owner: { id: string; name: string };
+  set_by: { id: string; name: string };
+  due_at: string;
+  text: string;
+  status: 'open' | 'done' | 'cancelled';
+  done_at?: string;
+  /** The note written when this was marked done. */
+  outcome_note_id?: string;
+  /** When the owner was told it is due (once). */
+  notified_at?: string;
+  created_at: string;
+  history: { at: string; by: string; action: 'created' | 'rescheduled' | 'done' | 'cancelled' | 'moved' | 'reopened'; detail?: string }[];
+}
+
+/** Who a candidate belongs to at the school: one HR (or the admin) is responsible at a time. */
+export interface CandidateOwnership {
+  candidate_id: string;
+  school_id: string;
+  owner?: { id: string; name: string; since: string };
+  /** Waiting for a yes: the owner giving the candidate away ('give'), or someone asking to take over ('ask'). */
+  handover?: {
+    id: string;
+    kind: 'give' | 'ask';
+    from: { id: string; name: string };
+    to: { id: string; name: string };
+    requested_by: { id: string; name: string };
+    /** The person who must answer: the one receiving ('give') or the current owner ('ask'). */
+    responder_id: string;
+    note: string;
+    requested_at: string;
+    expires_at: string;
+  };
+}
+
+/** Things that happened to a candidate's ownership, kept as a permanent line in the timeline. */
+export interface WorkspaceEvent {
+  id: string;
+  school_id: string;
+  candidate_id: string;
+  kind: 'taken' | 'assigned' | 'handover_requested' | 'handover_accepted' | 'handover_declined' | 'handover_cancelled' | 'handover_expired' | 'admin_reassigned' | 'released';
+  by: WorkspacePerson;
+  from?: { id: string; name: string };
+  to?: { id: string; name: string };
+  text?: string;
+  created_at: string;
 }
 
 export interface ScheduledInterview {
@@ -1487,8 +1574,15 @@ export interface PublicVacancy {
    */
   target_branch_id?: string;
   experience_required: string;
+  /** What the vacancy pays, as text, always a month ("₹40,000 – ₹55,000 / month"). Older ones may say LPA; see salaryLabel in vacancy.ts. */
   salary_range: string;
+  /** Rupees a month, lowest and highest. */
+  salary_min_monthly?: number;
+  salary_max_monthly?: number;
+  /** The date it was posted (ISO). Older vacancies said "Just now"; show it with postedLabel in vacancy.ts. */
   posted_date: string;
+  /** How many people the school wants for this vacancy. Missing means one. */
+  openings?: number;
   description: string;
   responsibilities?: string[];
   requirements?: string[];

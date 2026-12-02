@@ -10,6 +10,7 @@ import { candidateState } from '@/lib/candidateProgress';
 import { Badge, StepDots, buttonClass, type Tone } from './ui';
 import { copyApplicationMessage } from './copyApplication';
 import { useAdmin } from './adminContext';
+import { WorkspaceChips, useWorkspaceBadges } from './WorkspaceChips';
 
 const BAND_TONE: Record<ShortlistBand['tone'], Tone> = { danger: 'rose', warning: 'amber', success: 'emerald' };
 const BAND_DOT: Record<ShortlistBand['tone'], string> = { danger: 'bg-rose-500', warning: 'bg-amber-500', success: 'bg-emerald-500' };
@@ -33,7 +34,9 @@ export default function CandidateTable({
   /** Tick boxes for acting on several candidates at once (the school admin's delete). */
   selection?: { selected: Set<string>; onChange: (next: Set<string>) => void };
 }) {
-  const { toast } = useAdmin();
+  const { toast, user } = useAdmin();
+  const badges = useWorkspaceBadges();
+  const meId = user?.id;
 
   if (candidates.length === 0) return <>{emptyState}</>;
 
@@ -91,6 +94,7 @@ export default function CandidateTable({
                   {band ? <Badge tone={BAND_TONE[band.tone]}>{score}</Badge> : <span className="text-xs text-slate-400">Not scored</span>}
                 </span>
                 <span className="block text-sm text-slate-500 truncate">{[c.applied_subject, c.applied_segment?.split('(')[0].trim()].filter(Boolean).join(' · ') || 'Role not set'}</span>
+                <WorkspaceChips badge={badges[c.id]} meId={meId} />
                 <span className="flex items-center gap-2">
                   <Badge tone={state.tone}>{state.label}</Badge>
                   <StepDots done={state.stagesDone} total={state.stepsTotal} />
@@ -135,6 +139,7 @@ export default function CandidateTable({
                     <span className="min-w-0 flex-1">
                       <span className={`block font-semibold text-slate-900 group-hover:text-indigo-700 truncate ${compact ? 'max-w-[14rem]' : ''}`} title={c.name}>{c.name}</span>
                       <span className={`block text-xs text-slate-500 truncate ${compact ? 'max-w-[14rem]' : ''}`} title={c.email || undefined}>{c.email}</span>
+                      <WorkspaceChips badge={badges[c.id]} meId={meId} />
                     </span>
                   </Link>
                 </td>

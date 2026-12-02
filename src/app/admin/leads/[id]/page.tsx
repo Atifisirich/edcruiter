@@ -49,6 +49,22 @@ export default function LeadListPage() {
   const [others, setOthers] = useState<{ id: string; name: string; status: string }[]>([]);
   const [editing, setEditing] = useState(false);
   const [tab, setTab] = useState<Tab>('good');
+  // The tab is kept in the address, so coming back from a candidate's report lands on the same tab.
+  useEffect(() => {
+    const start = window.setTimeout(() => {
+      const t = new URLSearchParams(window.location.search).get('tab');
+      const found = TABS.find((x) => x.key === t);
+      if (found) setTab(found.key);
+    }, 0);
+    return () => window.clearTimeout(start);
+  }, []);
+  const pickTab = (key: Tab) => {
+    setTab(key);
+    setPicked(new Set());
+    const url = new URL(window.location.href);
+    url.searchParams.set('tab', key);
+    window.history.replaceState(window.history.state, '', url);
+  };
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState('');
   const [adding, setAdding] = useState(false);
@@ -231,7 +247,7 @@ export default function LeadListPage() {
               {TABS.map((t) => {
                 const n = view.rows.filter((r) => t.match(r.status)).length;
                 return (
-                  <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => { setTab(t.key); setPicked(new Set()); }}
+                  <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => pickTab(t.key)}
                     className={`shrink-0 px-3 py-2 text-sm font-semibold border-b-2 -mb-px cursor-pointer ${tab === t.key ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
                     {t.label} <span className="ml-1 text-xs text-slate-400">{n}</span>
                   </button>
@@ -275,7 +291,7 @@ export default function LeadListPage() {
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <Link href={`/admin/candidates/${r.id}`} className="font-bold text-slate-900 hover:text-indigo-700">{r.name}</Link>
+                        <Link href={`/admin/candidates/${r.id}?from=${encodeURIComponent(`/admin/leads/${id}?tab=${tab}`)}`} className="font-bold text-slate-900 hover:text-indigo-700">{r.name}</Link>
                         <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${PILL[r.status]}`}>{r.status === 'moved' && r.invited ? 'In Candidates · test sent' : r.status_label}</span>
                         <span className="text-xs text-slate-500">{[r.phone, r.subject].filter(Boolean).join(' · ')}</span>
                         {r.status === 'moved' && <RegistrationBadges person={registrations?.people?.[r.id]} />}
