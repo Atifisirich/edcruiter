@@ -65,7 +65,7 @@ export function periodsSince(input: { plan: CallBillingPlan; lastBillEnd?: strin
 export const money = (n: number) => Math.round(n * 100) / 100;
 
 export function formatInr(n: number): string {
-  return `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+  return `₹${n.toLocaleString('en-IN', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
 }
 
 export function totalsOf(charges: Pick<CallCharge, 'minutes' | 'amount_inr'>[]) {

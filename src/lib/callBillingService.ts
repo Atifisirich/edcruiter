@@ -40,6 +40,16 @@ export function billTotals(bill: CallBill) {
 export const dueInr = (schoolId: string) =>
   money(db.getCallBills(schoolId).filter((b) => b.status === 'due').reduce((n, b) => n + billTotals(b).total_inr, 0));
 
+/** A school with unpaid bills must clear them before it buys more minutes. */
+export function owedBeforeTopup(schoolId: string, now: Date = new Date()): { count: number; total_inr: number; checking: boolean } | null {
+  closeDueBills(schoolId, now);
+  const due = db.getCallBills(schoolId).filter((b) => b.status === 'due');
+  if (!due.length) return null;
+  return { count: due.length, total_inr: dueInr(schoolId), checking: due.every((b) => !!b.claim) };
+}
+
+export const PAY_BILLS_FIRST = 'Please pay your pending bill before buying more minutes.';
+
 /** Gives every bill its invoice as soon as the platform owner's business name is filled in. */
 function issueInvoices(schoolId: string, now: Date) {
   const s = platformBilling();

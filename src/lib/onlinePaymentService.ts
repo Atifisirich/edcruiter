@@ -7,7 +7,7 @@
 import crypto from 'crypto';
 import { db } from './db';
 import { money } from './callBilling';
-import { billTotals, closeDueBills, markBill } from './callBillingService';
+import { billTotals, closeDueBills, markBill, owedBeforeTopup, PAY_BILLS_FIRST } from './callBillingService';
 import { decideTopup, platformBilling } from './callTopupService';
 import { quote } from './callTopups';
 import { captureRazorpayPayment, createRazorpayOrder, fetchRazorpayPayment, razorpayEnv } from './razorpay';
@@ -35,6 +35,7 @@ export async function startOnlinePayment(school: School, input: PayFor, by: stri
 
   if (input.kind === 'topup') {
     if (school.call_payment_mode !== 'prepaid') return { ok: false, error: 'Your school is not on prepaid minutes.' };
+    if (owedBeforeTopup(school.id, now)) return { ok: false, error: PAY_BILLS_FIRST };
     const settings = platformBilling();
     const minutes = Number(input.minutes);
     if (!settings.packs.includes(minutes)) return { ok: false, error: 'Choose one of the packs.' };

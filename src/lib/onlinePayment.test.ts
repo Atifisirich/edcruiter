@@ -115,4 +115,25 @@ describe('online payments', () => {
     expect(db.getCallBills('s_on')[0]).toMatchObject({ status: 'paid', payment_note: 'Paid online through Razorpay, reference pay_bill' });
     expect((await svc.startOnlinePayment(school(), { kind: 'bill', bill_id: bill.id }, 'A')).ok).toBe(false);
   });
+
+  it('makes a school clear its unpaid bills before it buys minutes', async () => {
+    db.createSchool({ id: 's_owe', name: 'Owing School', code: 'OWE', screening_call_price_per_min_inr: 4, primary_contact: { name: 'A', email: 'a@x.in', phone: '' } } as School);
+    db.addScreeningCall({ id: 'owe1', school_id: 's_owe', candidate_id: 'c', mode: 'live', status: 'completed', questions: [], requested_by: 't', trigger: 'manual', started_at: new Date().toISOString(), duration_sec: 120, price_inr: 8 } as ScreeningCall);
+    const billing = await import('./callBillingService');
+    db.syncCallCharges('s_owe');
+    const bill = billing.billPastCalls('s_owe')!;
+    db.updateSchool('s_owe', { call_payment_mode: 'prepaid' });
+    const owing = () => db.getSchoolById('s_owe')!;
+
+    expect(billing.owedBeforeTopup('s_owe')).toMatchObject({ count: 1, total_inr: 9.44, checking: false });
+    expect(await svc.startOnlinePayment(owing(), { kind: 'topup', minutes: 500 }, 'A')).toEqual({ ok: false, error: billing.PAY_BILLS_FIRST });
+    // Telling us it was paid does not unlock packs; the platform owner has to confirm it.
+    expect(billing.claimPayment('s_owe', bill.id, { utr: 'ABCDEF1234567', by: 'A' }).ok).toBe(true);
+    expect(billing.owedBeforeTopup('s_owe')?.checking).toBe(true);
+    expect((await svc.startOnlinePayment(owing(), { kind: 'topup', minutes: 500 }, 'A')).ok).toBe(false);
+
+    billing.markBill('s_owe', bill.id, true, '');
+    expect(billing.owedBeforeTopup('s_owe')).toBeNull();
+    expect((await svc.startOnlinePayment(owing(), { kind: 'topup', minutes: 500 }, 'A')).ok).toBe(true);
+  });
 });

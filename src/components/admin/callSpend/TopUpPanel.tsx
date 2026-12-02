@@ -24,6 +24,8 @@ interface TopUps {
   pay_to: { business_name: string; upi_id: string; qr_image: string | null } | null;
   topups: CallTopup[];
   online: { test: boolean } | null;
+  /** Unpaid bills: no packs can be bought until they are paid. */
+  owed: { count: number; total_inr: number; checking: boolean } | null;
 }
 
 const STATUS = { pending: ['amber', 'Checking payment'], paid: ['emerald', 'Added'], rejected: ['rose', 'Not accepted'] } as const;
@@ -50,7 +52,7 @@ export default function TopUpPanel({ schoolId }: { schoolId: string }) {
   if (!data) return message ? <p className="text-sm text-rose-700">{message.text}</p> : null;
   if (!data.prepaid) return null;
 
-  const chosen = data.packs.find((p) => p.minutes === pack);
+  const chosen = data.owed ? undefined : data.packs.find((p) => p.minutes === pack);
   const discount = data.list_rate_inr > data.rate_inr ? Math.round((1 - data.rate_inr / data.list_rate_inr) * 100) : 0;
   const pending = data.topups.filter((t) => t.status === 'pending').reduce((n, t) => n + t.minutes, 0);
 
@@ -97,7 +99,22 @@ export default function TopUpPanel({ schoolId }: { schoolId: string }) {
       </div>
       {data.minutes_left <= 0 && <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900">AI calls are paused until you top up.</p>}
 
-      <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" role="group" aria-label="Minute packs">
+      {data.owed && (
+        <div role="status" className="mt-5 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+          <p className="font-semibold">
+            {data.owed.checking
+              ? `We are checking your payment of ${formatInr(data.owed.total_inr)}.`
+              : `Please pay ${formatInr(data.owed.total_inr)} first.`}
+          </p>
+          <p>
+            {data.owed.checking
+              ? 'You can buy more minutes as soon as we confirm it.'
+              : `You have ${data.owed.count === 1 ? 'a bill' : `${data.owed.count} bills`} to pay. Pay ${data.owed.count === 1 ? 'it' : 'them'} under Bills and invoices below; then you can buy minutes.`}
+          </p>
+        </div>
+      )}
+
+      {!data.owed && <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4" role="group" aria-label="Minute packs">
         {data.packs.map((p) => (
           <button key={p.minutes} type="button" aria-pressed={pack === p.minutes} onClick={() => { setPack(p.minutes); setMessage(null); }}
             className={`cursor-pointer rounded-2xl border p-4 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 ${pack === p.minutes ? 'border-indigo-600 bg-indigo-50' : 'border-slate-200 hover:border-indigo-300'}`}>
@@ -106,7 +123,7 @@ export default function TopUpPanel({ schoolId }: { schoolId: string }) {
             {data.gst !== 'none' && <span className="block text-xs text-slate-500">{GST_NOTE[data.gst]}</span>}
           </button>
         ))}
-      </div>
+      </div>}
 
       {chosen && data.online && (
         <div className="mt-5 rounded-2xl border border-slate-200 p-4">

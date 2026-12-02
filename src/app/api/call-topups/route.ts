@@ -7,6 +7,7 @@ import { decideTopup, grantMinutes, minutesLeft, newestFirst, platformBilling, r
 import { pricePerMinuteOf, STANDARD_PRICE_PER_MINUTE_INR } from '@/lib/screeningCall';
 import { checkRateLimit } from '@/lib/rateLimit';
 import { onlinePayments, paymentsToRefund } from '@/lib/onlinePaymentService';
+import { owedBeforeTopup, PAY_BILLS_FIRST } from '@/lib/callBillingService';
 
 /**
  * Prepaid AI calling minutes.
@@ -38,6 +39,7 @@ export async function GET(req: NextRequest) {
       pay_to: open ? { business_name: settings.business_name, upi_id: settings.upi_id, qr_image: settings.qr_image ?? null } : null,
       topups: newestFirst(db.getCallTopups(school.id)),
       online: onlinePayments(),
+      owed: owedBeforeTopup(school.id),
     });
   } catch (error) {
     return authErrorResponse(error) ?? NextResponse.json({ error: 'Could not load the top-ups.' }, { status: 500 });
@@ -53,6 +55,7 @@ export async function POST(req: NextRequest) {
     if (!school) return NextResponse.json({ error: 'School not found.' }, { status: 404 });
     if (!canTakePayments(platformBilling())) return NextResponse.json({ error: 'Payments are not set up yet. Contact Edcruiter.' }, { status: 409 });
     const body = await req.json().catch(() => ({}));
+    if (owedBeforeTopup(school.id)) return NextResponse.json({ error: PAY_BILLS_FIRST }, { status: 409 });
     const result = requestTopup(school, { minutes: body.minutes, utr: body.utr, by: ctx.user.name });
     if (!result.ok) return NextResponse.json({ error: result.error }, { status: 400 });
     auditAsStaff(ctx, ctx.schoolId, {
