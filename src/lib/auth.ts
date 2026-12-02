@@ -3,6 +3,7 @@ import { db } from './db';
 import { getCandidateSession, getSessionUser, getViewAsRole } from './session';
 import { User, UserRole } from './types';
 import { workspaceBlockReason } from './schoolStatus';
+import { managementHas } from './capabilities';
 
 /**
  * Authorization for API routes.
@@ -44,7 +45,9 @@ export type CandidateContext = {
 export class AuthError extends Error {
   constructor(
     message: string,
-    public readonly status: 401 | 403
+    public readonly status: 401 | 403,
+    /** Set when management was refused something the school admin can allow (capabilities.ts). */
+    public readonly capability?: string
   ) {
     super(message);
     this.name = 'AuthError';
@@ -57,7 +60,7 @@ export class AuthError extends Error {
  */
 export function authErrorResponse(error: unknown): NextResponse | null {
   if (error instanceof AuthError) {
-    return NextResponse.json({ error: error.message }, { status: error.status });
+    return NextResponse.json({ error: error.message, ...(error.capability ? { capability: error.capability } : {}) }, { status: error.status });
   }
   return null;
 }
@@ -109,10 +112,12 @@ export async function getStaffContext(): Promise<StaffContext | null> {
 }
 
 /** Why a role was turned away, in words the person can act on. */
-export function denialReason(role: UserRole): string {
+export function denialReason(role: UserRole, capability?: string): string {
   switch (role) {
     case 'FINAL_DECISION_MAKER':
-      return 'Management can view everything and add or edit, but cannot do this. Deleting, billing and payments, team and role changes, school settings and credentials are for the school admin. Ask them to do it.';
+      return capability
+        ? "Management needs the school admin's permission for this. Ask for it and the admin can approve."
+        : 'Management cannot do this. It is for the school admin.';
     case 'HR':
       return 'HR cannot do this. It is for the school admin. Ask them to do it or to change your access.';
     case 'REPORTING_MANAGER':
@@ -132,6 +137,8 @@ export async function requireStaff(options?: {
   anyOf?: UserRole[];
   /** Read-only routes: also let school management in. */
   managementView?: boolean;
+  /** The thing the school admin can allow management to do on this route (capabilities.ts). */
+  capability?: string;
 }): Promise<StaffContext> {
   const ctx = await getStaffContext();
   if (!ctx) {
@@ -141,7 +148,7 @@ export async function requireStaff(options?: {
   // A route for the platform owner stays open to them while they preview a school as another role.
   const ownerRoute = ctx.isSuperAdmin && !!options?.anyOf?.includes('SUPER_ADMIN');
   if (!ownerRoute && !roleAllowed(ctx.role, options)) {
-    throw new AuthError(denialReason(ctx.role), 403);
+    throw new AuthError(denialReason(ctx.role, options?.capability), 403, ctx.role === 'FINAL_DECISION_MAKER' ? options?.capability : undefined);
   }
 
   return ctx;
@@ -199,8 +206,16 @@ export function assertSchoolActive(schoolId: string): void {
 
 export async function requireSchoolAccess(
   requested: string | null | undefined,
-  options?: { minRole?: UserRole; anyOf?: UserRole[]; managementView?: boolean }
+  options?: { minRole?: UserRole; anyOf?: UserRole[]; managementView?: boolean; capability?: string }
 ): Promise<StaffContext & { schoolId: string }> {
+  // Management the school admin has allowed to do this one thing.
+  if (options?.capability) {
+    const peek = await getStaffContext();
+    if (peek && peek.role === 'FINAL_DECISION_MAKER') {
+      const schoolId = resolveSchoolId(peek, requested);
+      if (managementHas(db.getSchoolById(schoolId), options.capability)) return { ...peek, schoolId };
+    }
+  }
   const ctx = await requireStaff(options);
   const schoolId = resolveSchoolId(ctx, requested);
   return { ...ctx, schoolId };

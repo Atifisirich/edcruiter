@@ -303,6 +303,8 @@ export interface School {
   policy_questions?: PolicyQuestion[];
   /** The school admin has allowed HR to propose changes to the school policies. Each change still needs the admin's approval. */
   hr_can_edit_policies?: boolean;
+  /** Extra things the school admin has let management do (see capabilities.ts). */
+  management_grants?: string[];
   /** The AI screening phone call: the school's questions and whether new applicants are called automatically. See screeningCall.ts. */
   screening_call?: ScreeningCallSettings;
   /** What the school pays per started minute of an answered AI screening call, in rupees. Set by the platform owner; absent means the standard rate. */
@@ -1131,7 +1133,7 @@ export interface AppNotification {
   id: string;
   school_id: string;
   user_id: string;
-  kind: 'interview_scheduled' | 'interview_cancelled' | 'review_allocated' | 'review_submitted' | 'pay_approval' | 'pay_decided';
+  kind: 'access_request' | 'access_decided' | 'interview_scheduled' | 'interview_cancelled' | 'review_allocated' | 'review_submitted' | 'pay_approval' | 'pay_decided';
   title: string;
   body: string;
   /** Where the notice takes them. */
@@ -1567,6 +1569,21 @@ export interface AiInterview {
 
 /** five_stage: the five-stage test. ai: details and CV, a spoken AI interview, then the school policies. both: the five stages, then the AI interview. */
 export type InterviewMode = 'five_stage' | 'ai' | 'both';
+
+/** Management asking the school admin for something it cannot do yet. */
+export interface AccessRequest {
+  id: string;
+  school_id: string;
+  capability: string;
+  /** Why management wants it, in their words. */
+  reason?: string;
+  requested_by: { id: string; name: string };
+  requested_at: string;
+  status: 'pending' | 'approved' | 'declined';
+  decided_by?: { id: string; name: string };
+  decided_at?: string;
+  note?: string;
+}
 
 export type PolicyChangeKind = 'structured' | 'document_create' | 'document_update' | 'document_delete';
 

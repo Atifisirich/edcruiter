@@ -46,7 +46,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const ctx = await requireSchoolAccess(new URL(req.url).searchParams.get('school_id'), { anyOf: ['SCHOOL_ADMIN'] });
+    const ctx = await requireSchoolAccess(new URL(req.url).searchParams.get('school_id'), { anyOf: ['SCHOOL_ADMIN'], capability: 'billing' });
     const rl = checkRateLimit(req, 'call-topup', { max: 20, windowMs: 60 * 60_000 });
     if (!rl.allowed) return NextResponse.json({ error: 'Too many tries. Wait a while and try again.' }, { status: 429 });
     const school = db.getSchoolById(ctx.schoolId);

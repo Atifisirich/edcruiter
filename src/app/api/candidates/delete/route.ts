@@ -16,7 +16,7 @@ const MAX_PER_REQUEST = 500;
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
-    const ctx = await requireSchoolAccess(body.school_id, { anyOf: HIRING_TEAM });
+    const ctx = await requireSchoolAccess(body.school_id, { anyOf: HIRING_TEAM, capability: 'delete' });
 
     const ids: string[] = Array.isArray(body.candidate_ids)
       ? [...new Set<string>(body.candidate_ids.filter((x: unknown): x is string => typeof x === 'string' && x.length > 0))]

@@ -11,7 +11,7 @@ import { authErrorResponse, auditAsStaff, requireSchoolAccess } from '@/lib/auth
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const ctx = await requireSchoolAccess(body.school_id, { minRole: 'SCHOOL_ADMIN' });
+    const ctx = await requireSchoolAccess(body.school_id, { minRole: 'SCHOOL_ADMIN', capability: 'integrations' });
 
     const school = db.getSchoolById(ctx.schoolId);
     if (!school?.whatsapp_hiring) {

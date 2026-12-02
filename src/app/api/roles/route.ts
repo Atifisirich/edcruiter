@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
 /** Saves the school's role names. Admin only. This is the only way the list is written. */
 export async function PUT(req: NextRequest) {
   try {
-    const ctx = await requireSchoolAccess(schoolIdParam(req), { minRole: 'SCHOOL_ADMIN' });
+    const ctx = await requireSchoolAccess(schoolIdParam(req), { minRole: 'SCHOOL_ADMIN', capability: 'team' });
     const body = await req.json().catch(() => null);
     const members = db.getUsersBySchool(ctx.schoolId);
     const parsed = parseRoles(body?.roles, members);

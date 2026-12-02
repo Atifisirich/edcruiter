@@ -82,7 +82,7 @@ export async function DELETE(_req: NextRequest, { params }: { params: Promise<{ 
     const { id } = await params;
     const job = db.getJobById(id);
     if (!job) return NextResponse.json({ error: 'Vacancy not found' }, { status: 404 });
-    const ctx = await requireSchoolAccess(job.school_id, { anyOf: HIRING_TEAM });
+    const ctx = await requireSchoolAccess(job.school_id, { anyOf: HIRING_TEAM, capability: 'delete' });
     db.deleteJob(id);
     auditAsStaff(ctx, ctx.schoolId, {
       action: 'JOB_DELETED',

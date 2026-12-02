@@ -46,7 +46,7 @@ beforeEach(() => {
 describe('deleting candidates', () => {
   it('asks for hiring-team access (the school admin and HR)', async () => {
     await POST(req({ school_id: 's1', candidate_ids: ['a'] }));
-    expect(accessCalls[0]).toEqual(['s1', { anyOf: ['SCHOOL_ADMIN', 'HR'] }]);
+    expect(accessCalls[0]).toEqual(['s1', { anyOf: ['SCHOOL_ADMIN', 'HR'], capability: 'delete' }]);
   });
 
   it('deletes only the ticked candidates and logs each one by name', async () => {

@@ -127,7 +127,7 @@ export async function DELETE(req: NextRequest) {
     const id = new URL(req.url).searchParams.get('id');
     const schoolId = new URL(req.url).searchParams.get('school_id');
     if (!id) return NextResponse.json({ error: 'id is required' }, { status: 400 });
-    const ctx = await requireSchoolAccess(schoolId, { minRole: 'SCHOOL_ADMIN' });
+    const ctx = await requireSchoolAccess(schoolId, { minRole: 'SCHOOL_ADMIN', capability: 'delete' });
 
     const ok = db.deleteHRPolicy(ctx.schoolId, id);
     if (!ok) return NextResponse.json({ error: 'Policy not found' }, { status: 404 });

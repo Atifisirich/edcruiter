@@ -94,7 +94,7 @@ export async function DELETE(req: NextRequest) {
     if (!id) return NextResponse.json({ error: 'id required' }, { status: 400 });
     const existing = db.getAssessmentPackById(id);
     if (!existing) return NextResponse.json({ error: 'Test not found' }, { status: 404 });
-    const ctx = await requireSchoolAccess(existing.school_id, { minRole: 'SCHOOL_ADMIN' });
+    const ctx = await requireSchoolAccess(existing.school_id, { minRole: 'SCHOOL_ADMIN', capability: 'delete' });
 
     const ok = db.deleteAssessmentPack(id);
     if (!ok) return NextResponse.json({ error: 'Test not found' }, { status: 404 });

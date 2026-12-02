@@ -14,7 +14,7 @@ import { checkRateLimit } from '@/lib/rateLimit';
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const ctx = await requireSchoolAccess(body.school_id, { minRole: 'SCHOOL_ADMIN' });
+    const ctx = await requireSchoolAccess(body.school_id, { minRole: 'SCHOOL_ADMIN', capability: 'integrations' });
     assertSchoolActive(ctx.schoolId);
 
     const rl = checkRateLimit(req, 'whatsapp-test-send', { max: 10, windowMs: 60 * 60_000 });

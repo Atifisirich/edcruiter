@@ -13,7 +13,7 @@ import { checkRateLimit } from '@/lib/rateLimit';
  */
 export async function POST(req: NextRequest) {
   try {
-    const ctx = await requireSchoolAccess(new URL(req.url).searchParams.get('school_id'), { anyOf: ['SCHOOL_ADMIN'] });
+    const ctx = await requireSchoolAccess(new URL(req.url).searchParams.get('school_id'), { anyOf: ['SCHOOL_ADMIN'], capability: 'billing' });
     const rl = checkRateLimit(req, 'online-pay', { max: 30, windowMs: 60 * 60_000 });
     if (!rl.allowed) return NextResponse.json({ error: 'Too many tries. Wait a while and try again.' }, { status: 429 });
     const school = db.getSchoolById(ctx.schoolId);
@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   try {
-    const ctx = await requireSchoolAccess(new URL(req.url).searchParams.get('school_id'), { anyOf: ['SCHOOL_ADMIN'] });
+    const ctx = await requireSchoolAccess(new URL(req.url).searchParams.get('school_id'), { anyOf: ['SCHOOL_ADMIN'], capability: 'billing' });
     const body = await req.json().catch(() => ({}));
     const orderId = String(body.razorpay_order_id ?? '');
     const paymentId = String(body.razorpay_payment_id ?? '');

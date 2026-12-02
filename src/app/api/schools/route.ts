@@ -146,7 +146,7 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ error: 'school_id is required' }, { status: 400 });
     }
 
-    const ctx = await requireSchoolAccess(school_id, { minRole: 'SCHOOL_ADMIN' });
+    const ctx = await requireSchoolAccess(school_id, { minRole: 'SCHOOL_ADMIN', capability: 'settings' });
 
     // Only the platform owner may change `status` (the approval switch) and a
     // few identity fields; a school admin sending status: 'active' used to

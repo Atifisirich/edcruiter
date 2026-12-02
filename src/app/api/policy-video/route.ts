@@ -61,7 +61,7 @@ export async function PUT(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
-    const ctx = await requireSchoolAccess(new URL(req.url).searchParams.get('school_id'), { minRole: 'SCHOOL_ADMIN' });
+    const ctx = await requireSchoolAccess(new URL(req.url).searchParams.get('school_id'), { minRole: 'SCHOOL_ADMIN', capability: 'delete' });
     const school = db.getSchoolById(ctx.schoolId);
     const video = school?.policy_video;
     if (!video) return NextResponse.json({ error: 'There is no policy video.' }, { status: 404 });

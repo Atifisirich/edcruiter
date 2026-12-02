@@ -60,7 +60,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const ctx = await requireSchoolAccess(schoolIdParam(req), { minRole: 'SCHOOL_ADMIN' });
+    const ctx = await requireSchoolAccess(schoolIdParam(req), { minRole: 'SCHOOL_ADMIN', capability: 'team' });
     const rl = checkRateLimit(req, 'team-invite', { max: 30, windowMs: 60 * 60_000 });
     if (!rl.allowed) return NextResponse.json({ error: 'Too many invitations this hour. Try again later.' }, { status: 429 });
 
@@ -123,7 +123,7 @@ export async function POST(req: NextRequest) {
 
 export async function PATCH(req: NextRequest) {
   try {
-    const ctx = await requireSchoolAccess(schoolIdParam(req), { minRole: 'SCHOOL_ADMIN' });
+    const ctx = await requireSchoolAccess(schoolIdParam(req), { minRole: 'SCHOOL_ADMIN', capability: 'team' });
     const body = await req.json().catch(() => null);
     const members = db.getUsersBySchool(ctx.schoolId);
     const target = members.find((m) => m.id === body?.id);
@@ -194,7 +194,7 @@ export async function PATCH(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
-    const ctx = await requireSchoolAccess(schoolIdParam(req), { minRole: 'SCHOOL_ADMIN' });
+    const ctx = await requireSchoolAccess(schoolIdParam(req), { minRole: 'SCHOOL_ADMIN', capability: 'team' });
     const id = new URL(req.url).searchParams.get('id');
     const members = db.getUsersBySchool(ctx.schoolId);
     const target = members.find((m) => m.id === id);

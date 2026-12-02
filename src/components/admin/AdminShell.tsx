@@ -4,7 +4,7 @@ import NotificationBell from '@/components/shared/NotificationBell';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Activity, Briefcase, CalendarCheck2, CheckCircle2, ClipboardCheck, ChevronDown, CloudUpload, FileCheck2, LayoutDashboard, LogOut, Menu, MessageSquare, PhoneCall, Plus, Settings, ShieldCheck, TriangleAlert, UserPlus, Users, UsersRound, X, XCircle, Globe, BarChart3, Wallet, FileText, ReceiptIndianRupee, Store } from 'lucide-react';
+import { KeyRound, Activity, Briefcase, CalendarCheck2, CheckCircle2, ClipboardCheck, ChevronDown, CloudUpload, FileCheck2, LayoutDashboard, LogOut, Menu, MessageSquare, PhoneCall, Plus, Settings, ShieldCheck, TriangleAlert, UserPlus, Users, UsersRound, X, XCircle, Globe, BarChart3, Wallet, FileText, ReceiptIndianRupee, Store } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import BrandMark from '@/components/shared/BrandMark';
 import PaymentReminder from '@/components/admin/callSpend/PaymentReminder';
@@ -62,6 +62,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
     items: [
       { href: '/admin/activity', label: 'Activity', Icon: Activity, for: ['admin'] },
       { href: '/admin/team', label: 'Team', Icon: UsersRound, for: ['admin'] },
+      { href: '/admin/access-requests', label: 'Access requests', Icon: KeyRound, for: ['admin'] },
       { href: '/admin/ai-spend', label: 'AI calling spend', Icon: ReceiptIndianRupee, for: ['admin'] },
       { href: '/admin/pay-guide', label: 'Pay Guide', Icon: Wallet, for: ['admin'] },
       { href: '/admin/offer-letters', label: 'Offer letters', Icon: FileText, for: ['admin', 'hr'] },
@@ -79,6 +80,8 @@ interface ToastItem {
   id: number;
   kind: ToastKind;
   message: string;
+  /** A button on the message, such as asking the school admin for permission. */
+  action?: { label: string; run: () => void };
 }
 
 export default function AdminShell({ children }: { children: React.ReactNode }) {
@@ -103,11 +106,17 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     () => (typeof window !== 'undefined' && localStorage.getItem('edcruiter_school_id')) || SLOKA_SCHOOL_ID
   );
 
-  const toast = useCallback((message: string, kind: ToastKind = 'info') => {
+  const pushToast = useCallback((message: string, kind: ToastKind = 'info', action?: ToastItem['action']) => {
     const id = Date.now() + Math.random();
-    setToasts((t) => [...t, { id, kind, message }]);
-    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 4500);
+    setToasts((t) => {
+      // The same message once: a page and the access check can both report one refusal.
+      const same = t.find((x) => x.message === message);
+      if (same) return action && !same.action ? t.map((x) => (x === same ? { ...x, action } : x)) : t;
+      return [...t, { id, kind, message, action }];
+    });
+    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 12000 : 4500);
   }, []);
+  const toast = useCallback((message: string, kind: ToastKind = 'info') => pushToast(message, kind), [pushToast]);
 
   const refresh = useCallback(async () => {
     try {
@@ -137,6 +146,15 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     return () => window.clearTimeout(start);
   }, [refresh]);
 
+  const askForPermission = useCallback(async (capability: string) => {
+    try {
+      const res = await fetch(`/api/permission-requests?school_id=${encodeURIComponent(schoolId)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ capability }) });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) { pushToast(d.error || 'Could not send your request.', 'error'); return; }
+      pushToast(d.already_asked ? 'You already asked. The school admin has been told.' : 'Sent. The school admin can allow it, and you will be told.', 'success');
+    } catch { pushToast('Could not reach the server. Try again.', 'error'); }
+  }, [schoolId, pushToast]);
+
   // Say why, in the school's own words, whenever the server refuses something the person just did.
   useEffect(() => {
     const original = window.fetch;
@@ -145,12 +163,17 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
       const method = (args[1]?.method || (args[0] instanceof Request ? args[0].method : 'GET')).toUpperCase();
       const url = typeof args[0] === 'string' ? args[0] : args[0] instanceof Request ? args[0].url : String(args[0]);
       if (res.status === 403 && method !== 'GET' && url.includes('/api/')) {
-        res.clone().json().then((d) => { if (d?.error) toast(d.error, 'error'); }).catch(() => {});
+        res.clone().json().then((d) => {
+          if (!d?.error) return;
+          // Something the school admin can allow: offer to ask them.
+          const action = d.capability ? { label: 'Ask the school admin', run: () => void askForPermission(d.capability) } : undefined;
+          pushToast(d.error, 'error', action);
+        }).catch(() => {});
       }
       return res;
     };
     return () => { window.fetch = original; };
-  }, [toast]);
+  }, [pushToast, askForPermission]);
 
   // Close the phone menu when moving to another page.
   useEffect(() => {
@@ -378,7 +401,14 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
             }`}
           >
             {t.kind === 'error' ? <XCircle className="w-5 h-5 text-rose-500 shrink-0" /> : <CheckCircle2 className={`w-5 h-5 shrink-0 ${t.kind === 'success' ? 'text-emerald-500' : 'text-indigo-500'}`} />}
-            <span className="flex-1">{t.message}</span>
+            <span className="flex-1">
+              {t.message}
+              {t.action && (
+                <button type="button" onClick={() => { t.action?.run(); setToasts((x) => x.filter((y) => y.id !== t.id)); }} className="mt-2 block rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-700 cursor-pointer">
+                  {t.action.label}
+                </button>
+              )}
+            </span>
           </div>
         ))}
       </div>

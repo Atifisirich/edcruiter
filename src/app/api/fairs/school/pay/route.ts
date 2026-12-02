@@ -14,7 +14,7 @@ import { json, readBody, withFairs } from '../../_shared';
  */
 export async function POST(req: NextRequest) {
   return withFairs(async (store) => {
-    const ctx = await requireSchoolAccess(new URL(req.url).searchParams.get('school_id'), { anyOf: ['SCHOOL_ADMIN'] });
+    const ctx = await requireSchoolAccess(new URL(req.url).searchParams.get('school_id'), { anyOf: ['SCHOOL_ADMIN'], capability: 'billing' });
     if (!checkRateLimit(req, 'fair-pay', { max: 30, windowMs: 60 * 60_000 }).allowed) throw new ApiError(429, 'Too many tries. Wait a while and try again.');
     const record = db.getSchoolById(ctx.schoolId);
     if (!record || record.status === 'suspended') throw new ApiError(403, 'This school cannot buy a booth. Contact Edcruiter.');
@@ -26,7 +26,7 @@ export async function POST(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   return withFairs(async (store) => {
-    const ctx = await requireSchoolAccess(new URL(req.url).searchParams.get('school_id'), { anyOf: ['SCHOOL_ADMIN'] });
+    const ctx = await requireSchoolAccess(new URL(req.url).searchParams.get('school_id'), { anyOf: ['SCHOOL_ADMIN'], capability: 'billing' });
     const body = await readBody(req);
     const orderId = String(body.razorpay_order_id ?? '');
     const paymentId = String(body.razorpay_payment_id ?? '');

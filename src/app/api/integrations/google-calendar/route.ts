@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const ctx = await requireSchoolAccess(new URL(req.url).searchParams.get('school_id'), { minRole: 'SCHOOL_ADMIN' });
+    const ctx = await requireSchoolAccess(new URL(req.url).searchParams.get('school_id'), { minRole: 'SCHOOL_ADMIN', capability: 'integrations' });
     if (!calendarAvailable()) return NextResponse.json({ error: 'Google is not set up on this server yet.' }, { status: 400 });
     // Signed, short-lived, and tied to this school and person, so a callback cannot be replayed onto another school.
     const state = createPurposeToken('google-calendar', { school_id: ctx.schoolId, user_id: ctx.user.id }, 15 * 60);
@@ -37,7 +37,7 @@ export async function POST(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
-    const ctx = await requireSchoolAccess(new URL(req.url).searchParams.get('school_id'), { minRole: 'SCHOOL_ADMIN' });
+    const ctx = await requireSchoolAccess(new URL(req.url).searchParams.get('school_id'), { minRole: 'SCHOOL_ADMIN', capability: 'integrations' });
     const school = db.getSchoolById(ctx.schoolId);
     if (school?.google_calendar) {
       db.updateSchool(ctx.schoolId, { google_calendar: undefined });

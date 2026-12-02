@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { CallBill, CallCharge, CallTopup, PlatformBilling, OnlineOrder, LeadList, PolicyChangeRequest, ScreeningCall, SupportMessage, StageAttempt, School, User, Account, Candidate, StageResult, ProctoringEvent, AuditLogEntry, HRPolicyDocument, RubricTemplate, QuestionnaireItem, StageKey, EvaluationRecord, PublicVacancy, AssessmentPack, WhatsAppMessageLog, MessagingConsent, MessageWindow, UploadOwner, DeletionRequest, ScheduledInterview, AvailabilitySlot, AppNotification } from './types';
+import { CallBill, CallCharge, CallTopup, PlatformBilling, OnlineOrder, LeadList, PolicyChangeRequest, AccessRequest, ScreeningCall, SupportMessage, StageAttempt, School, User, Account, Candidate, StageResult, ProctoringEvent, AuditLogEntry, HRPolicyDocument, RubricTemplate, QuestionnaireItem, StageKey, EvaluationRecord, PublicVacancy, AssessmentPack, WhatsAppMessageLog, MessagingConsent, MessageWindow, UploadOwner, DeletionRequest, ScheduledInterview, AvailabilitySlot, AppNotification } from './types';
 import type { TeachingProfile } from './teachingProfile';
 import type { BankState } from './testBank';
 import { candidateMatchesIdentifier } from './candidateMatch';
@@ -42,6 +42,7 @@ interface DatabaseSchema {
   leadLists?: LeadList[];
   supportMessages?: SupportMessage[];
   policyChanges?: PolicyChangeRequest[];
+  accessRequests?: AccessRequest[];
 }
 
 const DATA_DIR = path.join(process.cwd(), 'data');
@@ -902,6 +903,28 @@ class DB {
 
   updatePolicyChange(id: string, patch: Partial<PolicyChangeRequest>): PolicyChangeRequest | undefined {
     const r = (this.data.policyChanges ?? []).find((x) => x.id === id);
+    if (!r) return undefined;
+    Object.assign(r, patch, { id: r.id, school_id: r.school_id });
+    this.save();
+    return r;
+  }
+
+  addAccessRequest(r: AccessRequest): AccessRequest {
+    (this.data.accessRequests ??= []).unshift(r);
+    this.save();
+    return r;
+  }
+
+  getAccessRequests(schoolId: string): AccessRequest[] {
+    return (this.data.accessRequests ?? []).filter((r) => r.school_id === schoolId);
+  }
+
+  getAccessRequest(id: string): AccessRequest | undefined {
+    return (this.data.accessRequests ?? []).find((r) => r.id === id);
+  }
+
+  updateAccessRequest(id: string, patch: Partial<AccessRequest>): AccessRequest | undefined {
+    const r = (this.data.accessRequests ?? []).find((x) => x.id === id);
     if (!r) return undefined;
     Object.assign(r, patch, { id: r.id, school_id: r.school_id });
     this.save();
