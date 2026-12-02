@@ -25,7 +25,7 @@ function deciders(schoolId: string) {
  */
 export async function GET(req: NextRequest) {
   try {
-    const ctx = await requireSchoolAccess(schoolIdParam(req), { minRole: 'SCHOOL_ADMIN' });
+    const ctx = await requireSchoolAccess(schoolIdParam(req), { minRole: 'SCHOOL_ADMIN', managementView: true });
     const school = db.getSchoolById(ctx.schoolId);
     const guide = school?.pay_guide ?? { roles: [] };
     const candidates = db.getCandidatesBySchool(ctx.schoolId, { notResponding: 'include' });
@@ -46,7 +46,7 @@ export async function GET(req: NextRequest) {
 /** Saves the Pay Guide. School admin only. */
 export async function PUT(req: NextRequest) {
   try {
-    const ctx = await requireSchoolAccess(schoolIdParam(req), { minRole: 'SCHOOL_ADMIN' });
+    const ctx = await requireSchoolAccess(schoolIdParam(req), { minRole: 'SCHOOL_ADMIN', managementView: true });
     const school = db.getSchoolById(ctx.schoolId);
     if (!school) return NextResponse.json({ error: 'School not found.' }, { status: 404 });
     const body = await req.json().catch(() => null);

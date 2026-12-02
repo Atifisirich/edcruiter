@@ -8,7 +8,7 @@ import {
   actionLabel, candidateActionLabel, candidateKind, CANDIDATE_LABEL, isCandidateAction,
   summariseWork, WORK_LABEL, type CandidateKind, type WorkKind,
 } from '@/lib/teamActivity';
-import { isAdmin } from '@/lib/permissions';
+import { canViewAll } from '@/lib/permissions';
 
 type Member = { id: string; name: string; role_name: string; last_login_at: string | null };
 type Tab = 'team' | 'candidates';
@@ -207,10 +207,10 @@ export default function TeamActivityPage() {
     };
   }, [candidateLogs, since]);
 
-  if (user && !isAdmin(user.role)) {
+  if (user && !canViewAll(user.role)) {
     return (
       <div className="max-w-3xl">
-        <PageHeader title="Activity" description="Only the school admin can see this." />
+        <PageHeader title="Activity" description="Only the school admin and management can see this." />
       </div>
     );
   }

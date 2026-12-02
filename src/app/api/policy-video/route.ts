@@ -42,7 +42,7 @@ export async function GET(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   try {
-    const ctx = await requireSchoolAccess(new URL(req.url).searchParams.get('school_id'), { minRole: 'SCHOOL_ADMIN' });
+    const ctx = await requireSchoolAccess(new URL(req.url).searchParams.get('school_id'), { minRole: 'SCHOOL_ADMIN', managementView: true });
     const body = await req.json().catch(() => null);
     const parsed = parsePolicyQuestions(body?.questions);
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });

@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FileText, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useAdmin } from '@/components/admin/adminContext';
 import { Badge, Card, CardHeader, EmptyState, PageHeader, buttonClass, inputClass } from '@/components/admin/ui';
-import { isHiringTeam } from '@/lib/permissions';
+import { isHiringTeam, isManagement } from '@/lib/permissions';
 import { fillTemplate, OFFER_TAGS, STANDARD_LETTER, STARTER_TEMPLATE, tagsIn } from '@/lib/offerTemplates';
 import type { OfferLetterDetails, OfferLetterTemplate } from '@/lib/types';
 
@@ -42,7 +42,7 @@ export default function OfferLettersPage() {
     return () => window.clearTimeout(t);
   }, [schoolId, load]);
 
-  if (user && !isHiringTeam(user.role)) return <PageHeader title="Offer letters" description="Only HR and the school admin can see this." />;
+  if (user && !isHiringTeam(user.role) && !isManagement(user.role)) return <PageHeader title="Offer letters" description="Only HR, the school admin and management can see this." />;
 
   const save = async (next: { id?: string; name: string; body: string }[], done: string) => {
     setSaving(true);

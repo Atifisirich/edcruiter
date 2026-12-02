@@ -24,16 +24,18 @@ function loadCheckout(): Promise<void> {
   });
 }
 
-export default function PayOnline({ schoolId, order, amountInr, test, onPaid }: {
-  schoolId: string;
-  order: { kind: 'topup'; minutes: number } | { kind: 'bill'; bill_id: string };
+export default function PayOnline({ schoolId, endpoint, order, amountInr, test, onPaid }: {
+  schoolId?: string;
+  /** Another payment route with the same POST (start) and PUT (finish) shape. */
+  endpoint?: string;
+  order: { kind: 'topup'; minutes: number } | { kind: 'bill'; bill_id: string } | Record<string, string>;
   amountInr: number;
   test: boolean;
   onPaid: () => Promise<void> | void;
 }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  const url = `/api/online-payments?school_id=${schoolId}`;
+  const url = endpoint ?? `/api/online-payments?school_id=${schoolId}`;
   const send = async (method: 'POST' | 'PUT', body: unknown) => {
     const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
     const data = await res.json().catch(() => ({}));

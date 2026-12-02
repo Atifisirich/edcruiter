@@ -524,6 +524,7 @@ export default function CandidateAssessmentPage({ params }: PageProps) {
       if (identityData.qualification === OTHER_QUALIFICATION && !otherQualification.trim()) {
         return fail('Please type your qualification.');
       }
+      if (!identityData.experience_band) return fail('Please choose your teaching experience.');
       if (!notWorking && !identityData.current_salary) return fail('Please type your current monthly salary in rupees (numbers only, e.g. 35000), or tick "I am not working now".');
       if (!identityData.expected_salary) return fail('Please type the monthly salary you expect, in rupees (numbers only, e.g. 35000).');
       if (Number(identityData.expected_salary) < 1000 || (!notWorking && Number(identityData.current_salary) < 1000)) {

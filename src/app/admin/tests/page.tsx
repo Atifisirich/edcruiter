@@ -6,7 +6,7 @@ import { Archive, BookOpen, CheckCircle2, Loader2, Pencil, Sparkles, Trash2, Wan
 import { SLOKA_SCHOOL_ID } from '@/lib/defaultData';
 import { AssessmentPack } from '@/lib/types';
 import { useAdmin } from '@/components/admin/adminContext';
-import { isAdmin, isHiringTeam } from '@/lib/permissions';
+import { canEdit, isAdmin } from '@/lib/permissions';
 import { CURRICULA, testSubjects } from '@/lib/subjects';
 import QuestionBankPanel, { type BankFocus } from '@/components/admin/QuestionBankPanel';
 import { ENOUGH_FOR_A_DRAW, type SubjectSummary } from '@/lib/bankCatalog';
@@ -28,7 +28,7 @@ export default function AssessmentLibraryPage() {
   // HR writes new tests; putting one in use, archiving or deleting it is the admin's.
   const { user, school, toast } = useAdmin();
   const admin = isAdmin(user?.role);
-  const hiring = isHiringTeam(user?.role);
+  const hiring = canEdit(user?.role);
   // Every vacancy subject plus the school's own, so a test can be written for
   // any subject the school hires for (Psychology, Economics, Telugu, PET…).
   const subjects = testSubjects(school?.subjects || []);

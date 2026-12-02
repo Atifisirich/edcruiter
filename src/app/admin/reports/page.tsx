@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { useAdmin } from '@/components/admin/adminContext';
 import { Badge, Card, CardHeader, EmptyState, PageHeader, StatCard, buttonClass, inputClass } from '@/components/admin/ui';
-import { isAdmin } from '@/lib/permissions';
+import { canViewAll } from '@/lib/permissions';
 import type { ManagementReport, ReportRange } from '@/lib/managementReport';
 import type { PotState } from '@/lib/payGuide';
 import Link from 'next/link';
@@ -67,8 +67,8 @@ export default function ReportsPage() {
     void load(range);
   }, [load, range]);
 
-  if (user && !isAdmin(user.role)) {
-    return <PageHeader title="Reports" description="Only the school admin can see this." />;
+  if (user && !canViewAll(user.role)) {
+    return <PageHeader title="Reports" description="Only the school admin and management can see this." />;
   }
 
   const saveRate = async () => {

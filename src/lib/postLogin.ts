@@ -6,7 +6,8 @@ export function roleHome(role: UserRole): string {
     case 'SUPER_ADMIN': return '/superadmin';
     case 'REPORTING_MANAGER': return '/reviewer/rm';
     case 'INSTITUTE_HEAD': return '/reviewer/ih';
-    case 'FINAL_DECISION_MAKER': return '/reviewer/coo';
+    // Management sees the whole school's work, so they open on the hiring dashboard (My reviews is in its menu).
+    case 'FINAL_DECISION_MAKER': return '/admin';
     default: return '/admin';
   }
 }

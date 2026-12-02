@@ -10,7 +10,7 @@ import ScreeningCallPanel from '@/components/admin/ScreeningCallPanel';
 import AiInterviewPanel from '@/components/admin/AiInterviewPanel';
 import { useAdmin } from '@/components/admin/adminContext';
 import { buttonClass } from '@/components/admin/ui';
-import { isHiringTeam } from '@/lib/permissions';
+import { canEdit, isHiringTeam } from '@/lib/permissions';
 
 export default function CandidateReportPage() {
   const params = useParams();
@@ -52,7 +52,7 @@ export default function CandidateReportPage() {
       setMovingBack(false);
     }
   };
-  // Only the school admin (or Edcruiter support) removes a candidate.
+  // Deleting stays with the school admin and HR; management cannot delete.
   const canDelete = isHiringTeam(user?.role) && !!candidate;
 
   return (

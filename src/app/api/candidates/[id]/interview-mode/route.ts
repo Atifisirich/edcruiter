@@ -18,7 +18,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const { id } = await params;
     const found = db.getCandidateByIdPublic(id);
     if (!found) return NextResponse.json({ error: 'Candidate not found' }, { status: 404 });
-    const ctx = await requireSchoolAccess(found.school_id, { anyOf: HIRING_TEAM });
+    const ctx = await requireSchoolAccess(found.school_id, { anyOf: HIRING_TEAM, managementView: true });
     assertSchoolActive(ctx.schoolId);
     const rl = checkRateLimit(req, 'interview-mode', { max: 120, windowMs: 60 * 60_000 });
     if (!rl.allowed) return NextResponse.json({ error: 'Too many changes this hour. Try again shortly.' }, { status: 429 });

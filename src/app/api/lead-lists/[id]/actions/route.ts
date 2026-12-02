@@ -19,7 +19,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   try {
     const { id } = await params;
     const body = await req.json().catch(() => ({}));
-    const ctx = await requireSchoolAccess(body.school_id, { anyOf: HIRING_TEAM });
+    const ctx = await requireSchoolAccess(body.school_id, { anyOf: HIRING_TEAM, managementView: true });
     assertSchoolActive(ctx.schoolId);
     const list = db.getLeadList(ctx.schoolId, id);
     if (!list) return NextResponse.json({ error: 'List not found.' }, { status: 404 });

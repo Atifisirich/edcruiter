@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
       await requireStaff({ anyOf: ['SUPER_ADMIN'] });
       return NextResponse.json({ topups: newestFirst(db.getCallTopups()), refunds: paymentsToRefund() });
     }
-    const ctx = await requireSchoolAccess(schoolId, { anyOf: ['SCHOOL_ADMIN'] });
+    const ctx = await requireSchoolAccess(schoolId, { anyOf: ['SCHOOL_ADMIN'], managementView: true });
     const school = db.getSchoolById(ctx.schoolId);
     if (!school) return NextResponse.json({ error: 'School not found.' }, { status: 404 });
     const settings = platformBilling();

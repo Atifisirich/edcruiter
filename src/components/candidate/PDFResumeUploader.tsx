@@ -12,7 +12,7 @@ interface PDFResumeUploaderProps {
   claimedExperience?: string;
   claimedSubject?: string;
   claimedPriorOrg?: string;
-  onUploadComplete: (url: string, report?: any) => void;
+  onUploadComplete: (url: string) => void;
 }
 
 export default function PDFResumeUploader({
@@ -31,10 +31,6 @@ export default function PDFResumeUploader({
   const [uploadedUrl, setUploadedUrl] = useState<string | null>(defaultResumeUrl || null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
-  // What the AI actually read off the CV, so the candidate can see it was taken in.
-  const [readSummary, setReadSummary] = useState<{
-    name?: string; degrees?: string[]; years?: number; mismatches?: string[]; notRead?: boolean;
-  } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const handleFile = async (selectedFile: File) => {
@@ -70,22 +66,11 @@ export default function PDFResumeUploader({
 
       const data = await res.json();
       if (!res.ok || !data.success) {
-        throw new Error(data.error || 'Failed to upload and analyze resume PDF');
+        throw new Error(data.error || 'Failed to upload your CV');
       }
 
       setUploadedUrl(data.url);
-      const r = data.report;
-      setReadSummary(
-        data.read && r
-          ? {
-              name: r.name_on_cv || undefined,
-              degrees: r.qualifications_match?.degrees_found,
-              years: typeof r.total_experience_years === 'number' ? r.total_experience_years : undefined,
-              mismatches: r.form_vs_cv_discrepancies
-            }
-          : { notRead: true }
-      );
-      onUploadComplete(data.url, data.report);
+      onUploadComplete(data.url);
     } catch (err: any) {
       console.error('PDF upload error:', err);
       setErrorMessage(err.message || 'Error uploading PDF resume. Please try again.');
@@ -119,7 +104,7 @@ export default function PDFResumeUploader({
           <span>Your CV <span className="text-indigo-600">*</span></span>
         </label>
         <span className="text-[11px] text-slate-500 font-semibold flex items-center gap-1">
-          <Sparkles className="w-3 h-3 text-indigo-600" /> AI reads it and checks it against your details
+          <Sparkles className="w-3 h-3 text-indigo-600" /> AI checks it against your details
         </span>
       </div>
 
@@ -169,8 +154,8 @@ export default function PDFResumeUploader({
       ) : isUploading ? (
         <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200 text-center space-y-2">
           <Loader2 className="w-6 h-6 text-indigo-600 animate-spin mx-auto" />
-          <div className="text-sm font-bold text-slate-900">Reading your CV…</div>
-          <p className="text-xs text-slate-500">This takes about 20 seconds. Please keep this page open.</p>
+          <div className="text-sm font-bold text-slate-900">Uploading your CV…</div>
+          <p className="text-xs text-slate-500">Please keep this page open.</p>
         </div>
       ) : (
         <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-start justify-between gap-3">
@@ -182,21 +167,7 @@ export default function PDFResumeUploader({
               <strong className="text-sm font-bold text-slate-900 block break-all">
                 {file?.name || 'Candidate_Resume.pdf'}
               </strong>
-              <span className="text-xs text-emerald-800 block">
-                {readSummary?.notRead
-                  ? 'CV saved. We could not read it automatically, so a reviewer will open it.'
-                  : 'CV uploaded and read'}
-              </span>
-              {readSummary && !readSummary.notRead && (
-                <ul className="mt-1.5 text-xs text-slate-600 space-y-0.5">
-                  {readSummary.name && <li>Name on CV: <strong>{readSummary.name}</strong></li>}
-                  {readSummary.degrees && readSummary.degrees.length > 0 && <li>Qualifications found: <strong>{readSummary.degrees.join(', ')}</strong></li>}
-                  {readSummary.years !== undefined && <li>Experience found: <strong>{readSummary.years} year{readSummary.years === 1 ? '' : 's'}</strong></li>}
-                  {readSummary.mismatches && readSummary.mismatches.length > 0 && (
-                    <li className="text-amber-800 font-semibold">Please check your details against your CV: {readSummary.mismatches.join('; ')}</li>
-                  )}
-                </ul>
-              )}
+              <span className="text-xs text-emerald-800 block">CV uploaded. You can carry on.</span>
             </div>
           </div>
 

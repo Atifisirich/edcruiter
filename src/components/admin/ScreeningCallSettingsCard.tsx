@@ -217,7 +217,7 @@ export default function ScreeningCallSettingsCard() {
           {tab === 'when' && (
             <>
               <Section title="Who is called" help="You can always call someone yourself: open a candidate and press “Call now”, or use Select on the candidates list.">
-                <Toggle checked={s.auto_call_on_apply} onChange={(v) => patch((p) => ({ ...p, auto_call_on_apply: v }))} title="Call new applicants automatically" help="Each new candidate who fits the choices below is called, inside your calling hours. Each answered call is charged." />
+                <Toggle checked={s.auto_call_on_apply} onChange={(v) => patch((p) => ({ ...p, auto_call_on_apply: v }))} title="Call new applicants automatically" help="Each new candidate who fits the choices below is called, inside your calling hours. Online applicants are called after they save their details in stage 1. Each answered call is charged." />
                 <fieldset disabled={!s.auto_call_on_apply} className={`space-y-3 ${s.auto_call_on_apply ? '' : 'opacity-50'}`}>
                   <div>
                     <p className="text-xs font-semibold text-slate-600 mb-1.5">Only for these posts <span className="font-normal text-slate-500">(none ticked: every post)</span></p>
@@ -539,7 +539,7 @@ export default function ScreeningCallSettingsCard() {
           <ul className="space-y-1.5 text-sm text-slate-800 list-disc pl-5">
             <li>
               {s.auto_call_on_apply
-                ? `New applicants${s.auto_call.groups.length ? ` for ${s.auto_call.groups.map((g) => GROUPS.find((x) => x.key === g)!.name.toLowerCase()).join(', ')} posts` : ''}${s.auto_call.min_cv_score ? ` with a CV score of ${s.auto_call.min_cv_score}/10 or more` : ''} are called ${s.auto_call.delay_min ? `${s.auto_call.delay_min} minutes after applying` : 'soon after applying'}, between ${hourText(s.rules.window_start_hour)} and ${hourText(s.rules.window_end_hour)}${s.rules.skip_sundays ? ', not on Sundays' : ''}, in ${s.language === 'auto' ? 'their own language' : s.language}.`
+                ? `New applicants${s.auto_call.groups.length ? ` for ${s.auto_call.groups.map((g) => GROUPS.find((x) => x.key === g)!.name.toLowerCase()).join(', ')} posts` : ''}${s.auto_call.min_cv_score ? ` with a CV score of ${s.auto_call.min_cv_score}/10 or more` : ''} are called ${s.auto_call.delay_min ? `${s.auto_call.delay_min} minutes after saving their details` : 'soon after saving their details'}, between ${hourText(s.rules.window_start_hour)} and ${hourText(s.rules.window_end_hour)}${s.rules.skip_sundays ? ', not on Sundays' : ''}, in ${s.language === 'auto' ? 'their own language' : s.language}.`
                 : 'Nobody is called automatically. HR presses “Call now” on a candidate, or calls several from the candidates list.'}
             </li>
             {summary.map((line) => <li key={line}>{line}</li>)}

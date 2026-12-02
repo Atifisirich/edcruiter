@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { db } from './db';
-import { getCandidateSession, getSessionUser } from './session';
+import { getCandidateSession, getSessionUser, getViewAsRole } from './session';
 import { User, UserRole } from './types';
 import { workspaceBlockReason } from './schoolStatus';
 
@@ -32,6 +32,8 @@ export type StaffContext = {
   schoolId: string | null;
   role: UserRole;
   isSuperAdmin: boolean;
+  /** Support mode: the role the platform owner is previewing the school as. `role` is that role while set. */
+  viewingAs?: UserRole | null;
 };
 
 export type CandidateContext = {
@@ -92,12 +94,33 @@ export async function getStaffContext(): Promise<StaffContext | null> {
   const user = db.getUserByEmail(session.email);
   if (!user) return null;
 
+  const isSuperAdmin = user.role === 'SUPER_ADMIN';
+  // Support mode "view as": the platform owner previews a school as one of its roles, so every
+  // route and page behaves exactly as it does for that role. Still a super admin for choosing the school.
+  const viewAs = isSuperAdmin ? await getViewAsRole() : null;
+
   return {
     user,
     schoolId: user.school_id,
-    role: user.role,
-    isSuperAdmin: user.role === 'SUPER_ADMIN'
+    role: viewAs ?? user.role,
+    isSuperAdmin,
+    viewingAs: viewAs
   };
+}
+
+/** Why a role was turned away, in words the person can act on. */
+export function denialReason(role: UserRole): string {
+  switch (role) {
+    case 'FINAL_DECISION_MAKER':
+      return 'Management can view everything and add or edit, but cannot do this. Deleting, billing and payments, team and role changes, school settings and credentials are for the school admin. Ask them to do it.';
+    case 'HR':
+      return 'HR cannot do this. It is for the school admin. Ask them to do it or to change your access.';
+    case 'REPORTING_MANAGER':
+    case 'INSTITUTE_HEAD':
+      return 'Reviewers can read reports and give their review, but cannot do this. It is for the school admin or HR.';
+    default:
+      return 'Your role does not have access to this. Ask the school admin.';
+  }
 }
 
 /**
@@ -107,14 +130,18 @@ export async function getStaffContext(): Promise<StaffContext | null> {
 export async function requireStaff(options?: {
   minRole?: UserRole;
   anyOf?: UserRole[];
+  /** Read-only routes: also let school management in. */
+  managementView?: boolean;
 }): Promise<StaffContext> {
   const ctx = await getStaffContext();
   if (!ctx) {
     throw new AuthError('Sign in to continue.', 401);
   }
 
-  if (!roleAllowed(ctx.role, options)) {
-    throw new AuthError('Your role does not have access to this resource.', 403);
+  // A route for the platform owner stays open to them while they preview a school as another role.
+  const ownerRoute = ctx.isSuperAdmin && !!options?.anyOf?.includes('SUPER_ADMIN');
+  if (!ownerRoute && !roleAllowed(ctx.role, options)) {
+    throw new AuthError(denialReason(ctx.role), 403);
   }
 
   return ctx;
@@ -125,7 +152,10 @@ export async function requireStaff(options?: {
  * may do whatever a school admin may, so a rule that lets the school admin in
  * lets the super admin in too.
  */
-export function roleAllowed(role: UserRole, options?: { minRole?: UserRole; anyOf?: UserRole[] }): boolean {
+export function roleAllowed(role: UserRole, options?: { minRole?: UserRole; anyOf?: UserRole[]; managementView?: boolean }): boolean {
+  // Management sees everything the school does. A route that only reads passes managementView;
+  // routes that change or delete anything never do, so management cannot.
+  if (options?.managementView && role === 'FINAL_DECISION_MAKER') return true;
   const anyOf = options?.anyOf?.includes('SCHOOL_ADMIN') ? [...options.anyOf, 'SUPER_ADMIN' as UserRole] : options?.anyOf;
   if (anyOf && !anyOf.includes(role)) return false;
   if (options?.minRole && ROLE_RANK[role] < ROLE_RANK[options.minRole]) return false;
@@ -169,7 +199,7 @@ export function assertSchoolActive(schoolId: string): void {
 
 export async function requireSchoolAccess(
   requested: string | null | undefined,
-  options?: { minRole?: UserRole; anyOf?: UserRole[] }
+  options?: { minRole?: UserRole; anyOf?: UserRole[]; managementView?: boolean }
 ): Promise<StaffContext & { schoolId: string }> {
   const ctx = await requireStaff(options);
   const schoolId = resolveSchoolId(ctx, requested);

@@ -82,7 +82,7 @@ export async function POST(req: NextRequest) {
       const rows: BulkImportRow[] = Array.isArray(body) ? body : body.candidates;
       const schoolAttested = Boolean(body.school_attested ?? false);
       const requestedSchoolId = Array.isArray(body) ? rows[0]?.school_id : body.school_id;
-      const ctx = await requireSchoolAccess(requestedSchoolId, { anyOf: HIRING_TEAM });
+      const ctx = await requireSchoolAccess(requestedSchoolId, { anyOf: HIRING_TEAM, managementView: true });
       assertSchoolActive(ctx.schoolId);
 
       if (!schoolAttested) {
@@ -320,13 +320,18 @@ export async function POST(req: NextRequest) {
       updated_at: new Date().toISOString()
     };
 
+    // An online applicant of a school that calls new applicants is called once
+    // stage 1 is saved, so the AI knows their qualification and experience.
+    const callSchool = db.getSchoolById(newCandidate.school_id);
+    const autoCall = screeningSettingsOf(callSchool).auto_call_on_apply;
+    if (autoCall && !staffCtx) newCandidate.call_after_details = 'waiting';
+
     db.createCandidate(newCandidate);
     // A signed-in teacher's own application goes into their account. It never fails the application.
     if (!staffCtx) await linkJobBoardApplication(req, newCandidate);
     after(() => warmPack(newCandidate.school_id, newCandidate.applied_subject, newCandidate.applied_segment));
-    // The school chose to have new applicants called by the AI screener: who, and when, is the school's choice.
-    const callSchool = db.getSchoolById(newCandidate.school_id);
-    if (screeningSettingsOf(callSchool).auto_call_on_apply) {
+    // Someone the school added by hand has no apply step to wait for.
+    if (autoCall && staffCtx) {
       const appUrl = process.env.NEXT_PUBLIC_APP_URL || new URL(req.url).origin;
       after(() => autoCallNewApplicant(newCandidate.school_id, newCandidate, appUrl));
     }

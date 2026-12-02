@@ -14,7 +14,7 @@ import { checkRateLimit } from '@/lib/rateLimit';
 export async function GET(req: NextRequest) {
   try {
     const schoolId = new URL(req.url).searchParams.get('school_id');
-    const ctx = await requireSchoolAccess(schoolId, { anyOf: HIRING_TEAM });
+    const ctx = await requireSchoolAccess(schoolId, { anyOf: HIRING_TEAM, managementView: true });
 
     const rl = checkRateLimit(req, 'list-staff', { max: 120, windowMs: 60 * 60_000 });
     if (!rl.allowed) {

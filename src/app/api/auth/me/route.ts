@@ -20,6 +20,9 @@ export async function GET() {
       role_id: ctx.user.role_id ?? ctx.role,
       also_management: ctx.user.also_management === true && ctx.role === 'SCHOOL_ADMIN',
       school_id: ctx.schoolId,
+      // Support mode: the platform owner, and the role they are previewing the school as.
+      support: ctx.isSuperAdmin,
+      view_as: ctx.viewingAs ?? null,
     });
   } catch (error) {
     return authErrorResponse(error) ?? NextResponse.json({ error: 'Failed to load session' }, { status: 500 });

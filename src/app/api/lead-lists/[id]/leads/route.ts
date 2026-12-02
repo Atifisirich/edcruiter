@@ -15,7 +15,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   try {
     const { id } = await params;
     const body = await req.json().catch(() => ({}));
-    const ctx = await requireSchoolAccess(body.school_id, { anyOf: HIRING_TEAM });
+    const ctx = await requireSchoolAccess(body.school_id, { anyOf: HIRING_TEAM, managementView: true });
     assertSchoolActive(ctx.schoolId);
     if (body.school_attested !== true) {
       return NextResponse.json({ error: 'Confirm that the school has permission to contact these people before adding them.' }, { status: 400 });

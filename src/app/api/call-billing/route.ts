@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
       });
       return NextResponse.json({ schools });
     }
-    const ctx = await requireSchoolAccess(schoolId, { anyOf: ['SCHOOL_ADMIN'] });
+    const ctx = await requireSchoolAccess(schoolId, { anyOf: ['SCHOOL_ADMIN'], managementView: true });
     const school = db.getSchoolById(ctx.schoolId);
     if (!school) return NextResponse.json({ error: 'School not found.' }, { status: 404 });
     if (url.searchParams.get('alert')) return NextResponse.json({ reminder: reminderFor(school.id) });

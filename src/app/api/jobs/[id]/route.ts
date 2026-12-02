@@ -30,7 +30,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const { id } = await params;
     const job = db.getJobById(id);
     if (!job) return NextResponse.json({ error: 'Vacancy not found' }, { status: 404 });
-    const ctx = await requireSchoolAccess(job.school_id, { anyOf: HIRING_TEAM });
+    const ctx = await requireSchoolAccess(job.school_id, { anyOf: HIRING_TEAM, managementView: true });
     const body = await req.json().catch(() => ({}));
 
     const patch: Partial<PublicVacancy> = {};

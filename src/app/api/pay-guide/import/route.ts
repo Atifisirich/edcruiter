@@ -13,7 +13,7 @@ import type { PayBasis } from '@/lib/payGuideImport';
 export async function POST(req: NextRequest) {
   try {
     const form = await req.formData();
-    const ctx = await requireSchoolAccess(String(form.get('school_id') || ''), { minRole: 'SCHOOL_ADMIN' });
+    const ctx = await requireSchoolAccess(String(form.get('school_id') || ''), { minRole: 'SCHOOL_ADMIN', managementView: true });
     assertSchoolActive(ctx.schoolId);
 
     const file = form.get('file');

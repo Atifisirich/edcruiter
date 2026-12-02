@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const ctx = await requireSchoolAccess(body.school_id, { anyOf: HIRING_TEAM });
+    const ctx = await requireSchoolAccess(body.school_id, { anyOf: HIRING_TEAM, managementView: true });
     assertSchoolActive(ctx.schoolId);
 
     const rl = checkRateLimit(req, 'assessment-pack-generate', { max: 15, windowMs: 60 * 60_000 });
@@ -69,7 +69,7 @@ export async function PATCH(req: NextRequest) {
     if (!body.id) return NextResponse.json({ error: 'id required' }, { status: 400 });
     const existing = db.getAssessmentPackById(body.id);
     if (!existing) return NextResponse.json({ error: 'Pack not found' }, { status: 404 });
-    const ctx = await requireSchoolAccess(existing.school_id, { minRole: 'SCHOOL_ADMIN' });
+    const ctx = await requireSchoolAccess(existing.school_id, { minRole: 'SCHOOL_ADMIN', managementView: true });
 
     // Only the status changes here. Edits to the questions and tasks go through /api/assessment-packs/[id].
     const status = body.updates?.status ?? body.status;

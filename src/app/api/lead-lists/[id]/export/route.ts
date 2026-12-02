@@ -9,7 +9,7 @@ import { leadsCsv } from '@/lib/leadLists';
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { id } = await params;
-    const ctx = await requireSchoolAccess(new URL(req.url).searchParams.get('school_id'), { anyOf: HIRING_TEAM });
+    const ctx = await requireSchoolAccess(new URL(req.url).searchParams.get('school_id'), { anyOf: HIRING_TEAM, managementView: true });
     const list = db.getLeadList(ctx.schoolId, id);
     if (!list) return NextResponse.json({ error: 'List not found.' }, { status: 404 });
     const view = leadListView(ctx.schoolId, list);

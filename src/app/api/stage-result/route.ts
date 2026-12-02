@@ -16,7 +16,8 @@ import { resolveTest } from '@/lib/testBank';
 import { closeAttempt, openAttempt } from '@/lib/attemptService';
 import { canStart, routeOf } from '@/lib/stageAttempts';
 import { CANDIDATE_SELF_FIELDS, pickAllowed } from '@/lib/candidateFields';
-import { ageFromDob } from '@/lib/age';
+import { ageFromDob, dobProblem } from '@/lib/age';
+import { autoCallNewApplicant } from '@/lib/screeningCallService';
 import { countWords, gradeMcqs, MIN_LESSON_WORDS, type GradableMcq } from '@/lib/testRules';
 import { buildBehaviour, type AnswerBehaviour } from '@/lib/answerBehaviour';
 import { createProctoringEvent } from '@/lib/proctoringEngine';
@@ -96,6 +97,13 @@ export async function POST(req: NextRequest) {
       if (typeof candidate_updates.resume_url === 'string' && candidate_updates.resume_url.startsWith('/api/media/')) {
         const owner = db.findCandidateByMediaUrl(candidate_updates.resume_url);
         if (!owner || owner.candidateId === candidate_id) safe.resume_url = candidate_updates.resume_url;
+      }
+      if (stage_key === 'identity_verification') {
+        const next = { ...existing, ...safe };
+        const missing = dobProblem(next.dob as string)
+          ?? (!next.qualification ? 'Please choose your highest qualification.' : null)
+          ?? (!next.experience_band ? 'Please choose your teaching experience.' : null);
+        if (missing) return NextResponse.json({ error: missing }, { status: 400 });
       }
       db.updateCandidate(school_id, candidate_id, safe);
     }
@@ -186,6 +194,14 @@ export async function POST(req: NextRequest) {
 
     db.saveStageResult(newResult);
     if (attempt) closeAttempt(attempt);
+
+    // An online applicant's automatic screening call waits for these details.
+    if (stage_key === 'identity_verification' && candidate.call_after_details === 'waiting') {
+      db.updateCandidate(school_id, candidate_id, { call_after_details: 'queued' });
+      const appUrl = process.env.NEXT_PUBLIC_APP_URL || new URL(req.url).origin;
+      const saved = db.getCandidateById(school_id, candidate_id)!;
+      after(() => autoCallNewApplicant(school_id, saved, appUrl));
+    }
 
     // Two or more signals are worth a line in the proctoring record. They are signals, not proof.
     if (behaviour && behaviour.signals.length >= 2) {

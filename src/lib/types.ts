@@ -958,6 +958,8 @@ export interface Candidate {
   id: string;
   school_id: string;
   invite_code?: string;
+  /** An online applicant of a school that calls new applicants: the call waits for stage 1, then is queued once. */
+  call_after_details?: 'waiting' | 'queued';
   name: string;
   email: string;
   phone: string;

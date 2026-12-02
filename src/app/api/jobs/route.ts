@@ -29,7 +29,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const ctx = await requireSchoolAccess(body.school_id, { anyOf: HIRING_TEAM });
+    const ctx = await requireSchoolAccess(body.school_id, { anyOf: HIRING_TEAM, managementView: true });
     assertSchoolActive(ctx.schoolId);
     const school = db.getSchoolById(ctx.schoolId);
 

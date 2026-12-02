@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const ctx = await requireSchoolAccess(body.school_id, { minRole: 'SCHOOL_ADMIN' });
+    const ctx = await requireSchoolAccess(body.school_id, { minRole: 'SCHOOL_ADMIN', managementView: true });
     const { stage_key, subject, segment, type, question_text, options, correct_option, rubric_hint } = body;
 
     if (!stage_key || !question_text) {

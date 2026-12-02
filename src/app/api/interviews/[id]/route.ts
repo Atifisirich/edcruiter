@@ -13,7 +13,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const existing = db.getScheduledInterviewById(id);
     if (!existing) return NextResponse.json({ error: 'Interview not found' }, { status: 404 });
 
-    const ctx = await requireSchoolAccess(existing.school_id, { anyOf: HIRING_TEAM });
+    const ctx = await requireSchoolAccess(existing.school_id, { anyOf: HIRING_TEAM, managementView: true });
 
     const rl = checkRateLimit(req, 'update-interview', { max: 60, windowMs: 60 * 60_000 });
     if (!rl.allowed) {

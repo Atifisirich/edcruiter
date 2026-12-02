@@ -9,7 +9,7 @@ import { billInvoicePdf } from '@/lib/invoicePdf';
 export async function GET(req: NextRequest) {
   try {
     const url = new URL(req.url);
-    const ctx = await requireSchoolAccess(url.searchParams.get('school_id'), { anyOf: ['SCHOOL_ADMIN'] });
+    const ctx = await requireSchoolAccess(url.searchParams.get('school_id'), { anyOf: ['SCHOOL_ADMIN'], managementView: true });
     closeDueBills(ctx.schoolId);
     const bill = db.getCallBills(ctx.schoolId).find((b) => b.id === url.searchParams.get('id'));
     if (!bill?.invoice) return NextResponse.json({ error: 'There is no invoice for this yet.' }, { status: 404 });

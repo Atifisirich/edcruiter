@@ -15,7 +15,7 @@ import { accessOf, actsAsManagement } from '@/lib/permissions';
 export async function GET(req: NextRequest) {
   try {
     const url = new URL(req.url);
-    const ctx = await requireSchoolAccess(url.searchParams.get('school_id'), { minRole: 'SCHOOL_ADMIN' });
+    const ctx = await requireSchoolAccess(url.searchParams.get('school_id'), { minRole: 'SCHOOL_ADMIN', managementView: true });
     const school = db.getSchoolById(ctx.schoolId);
     const wanted = url.searchParams.get('range') as ReportRange | null;
     const range: ReportRange = wanted && wanted in RANGE_DAYS ? wanted : '30';

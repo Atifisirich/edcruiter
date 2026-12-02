@@ -4,7 +4,7 @@ import NotificationBell from '@/components/shared/NotificationBell';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Activity, Briefcase, CalendarCheck2, CheckCircle2, ClipboardCheck, ChevronDown, CloudUpload, FileCheck2, LayoutDashboard, LogOut, Menu, MessageSquare, PhoneCall, Plus, Settings, ShieldCheck, TriangleAlert, UserPlus, Users, UsersRound, X, XCircle, Globe, LifeBuoy, BarChart3, Wallet, FileText, ReceiptIndianRupee } from 'lucide-react';
+import { Activity, Briefcase, CalendarCheck2, CheckCircle2, ClipboardCheck, ChevronDown, CloudUpload, FileCheck2, LayoutDashboard, LogOut, Menu, MessageSquare, PhoneCall, Plus, Settings, ShieldCheck, TriangleAlert, UserPlus, Users, UsersRound, X, XCircle, Globe, BarChart3, Wallet, FileText, ReceiptIndianRupee, Store } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import BrandMark from '@/components/shared/BrandMark';
 import PaymentReminder from '@/components/admin/callSpend/PaymentReminder';
@@ -12,14 +12,14 @@ import AIJobGeneratorModal from '@/components/admin/AIJobGeneratorModal';
 import ExcelCandidateUploaderModal from '@/components/admin/ExcelCandidateUploaderModal';
 import AddCandidateModal from '@/components/admin/AddCandidateModal';
 import HelpAssistant from '@/components/shared/HelpAssistant';
+import ViewAsBar from '@/components/shared/ViewAsBar';
 import { AdminContext, type AdminContextValue, type ToastKind } from '@/components/admin/adminContext';
 import { buttonClass } from '@/components/admin/ui';
 import { SLOKA_SCHOOL_ID } from '@/lib/defaultData';
 import { workspaceBlockReason } from '@/lib/schoolStatus';
-import { exitSupportMode } from '@/lib/supportMode';
 import { countByTab } from '@/lib/candidateProgress';
 import type { Candidate, School } from '@/lib/types';
-import { accessOf, actsAsManagement, type Access } from '@/lib/permissions';
+import { accessOf, actsAsManagement, canEdit, isManagement, type Access } from '@/lib/permissions';
 
 interface NavItem {
   href: string;
@@ -31,6 +31,8 @@ interface NavItem {
   hrNeedsPolicySwitch?: boolean;
   /** Also shown to a school admin who acts as management. */
   managementToo?: boolean;
+  /** Management sees every other page, read-only; these set up the school or its credentials. */
+  notForManagement?: boolean;
 }
 
 const NAV: { title: string; items: NavItem[] }[] = [
@@ -43,6 +45,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
       { href: '/reviewer/me', label: 'My reviews', Icon: ClipboardCheck, for: ['reviewer'], managementToo: true },
       { href: '/admin/jobs', label: 'Vacancies', Icon: Briefcase, for: ['admin', 'hr'] },
       { href: '/admin/interviews', label: 'Interviews', Icon: CalendarCheck2, for: ['admin', 'hr'] },
+      { href: '/admin/fairs', label: 'Hiring fairs', Icon: Store, for: ['admin', 'hr'] },
       { href: '/admin/reports', label: 'Reports', Icon: BarChart3, for: ['admin'] },
     ],
   },
@@ -51,7 +54,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
     items: [
       { href: '/admin/tests', label: 'AI tests', Icon: FileCheck2, for: ['admin', 'hr'] },
       { href: '/admin/policies', label: 'Policies', Icon: ShieldCheck, for: ['admin', 'hr'], hrNeedsPolicySwitch: true },
-      { href: '/admin/whatsapp', label: 'WhatsApp', Icon: MessageSquare, for: ['admin'] },
+      { href: '/admin/whatsapp', label: 'WhatsApp', Icon: MessageSquare, for: ['admin'], notForManagement: true },
     ],
   },
   {
@@ -62,7 +65,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
       { href: '/admin/ai-spend', label: 'AI calling spend', Icon: ReceiptIndianRupee, for: ['admin'] },
       { href: '/admin/pay-guide', label: 'Pay Guide', Icon: Wallet, for: ['admin'] },
       { href: '/admin/offer-letters', label: 'Offer letters', Icon: FileText, for: ['admin', 'hr'] },
-      { href: '/admin/settings', label: 'Settings', Icon: Settings, for: ['admin'] },
+      { href: '/admin/settings', label: 'Settings', Icon: Settings, for: ['admin'], notForManagement: true },
     ],
   },
 ];
@@ -134,6 +137,21 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     return () => window.clearTimeout(start);
   }, [refresh]);
 
+  // Say why, in the school's own words, whenever the server refuses something the person just did.
+  useEffect(() => {
+    const original = window.fetch;
+    window.fetch = async (...args) => {
+      const res = await original(...args);
+      const method = (args[1]?.method || (args[0] instanceof Request ? args[0].method : 'GET')).toUpperCase();
+      const url = typeof args[0] === 'string' ? args[0] : args[0] instanceof Request ? args[0].url : String(args[0]);
+      if (res.status === 403 && method !== 'GET' && url.includes('/api/')) {
+        res.clone().json().then((d) => { if (d?.error) toast(d.error, 'error'); }).catch(() => {});
+      }
+      return res;
+    };
+    return () => { window.fetch = original; };
+  }, [toast]);
+
   // Close the phone menu when moving to another page.
   useEffect(() => {
     const t = window.setTimeout(() => setMenuOpen(false), 0);
@@ -172,7 +190,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   // Until we know who is signed in, show only what everyone sees.
   const access = accessOf(user?.role);
   const nav = NAV
-    .map((g) => ({ ...g, items: g.items.filter((i) => (access ? (i.for.includes(access) || (!!i.managementToo && actsAsManagement(user))) && !(access === 'hr' && i.hrNeedsPolicySwitch && !school?.hr_can_edit_policies) : i.for.length === 3)) }))
+    .map((g) => ({ ...g, items: g.items.filter((i) => (access ? (i.for.includes(access) || (!!i.managementToo && actsAsManagement(user)) || (isManagement(user?.role) && !i.notForManagement)) && !(access === 'hr' && i.hrNeedsPolicySwitch && !school?.hr_can_edit_policies) : i.for.length === 3)) }))
     .filter((g) => g.items.length > 0);
 
   const Sidebar = (
@@ -259,7 +277,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
             <div className="flex-1 sm:hidden" />
 
             <div className="flex items-center gap-2">
-              {(access === 'admin' || access === 'hr') && (
+              {canEdit(user?.role) && (
                 <>
                   <div className="hidden md:block">
                     <button type="button" onClick={() => setBulkOpen(true)} className={buttonClass('secondary', 'sm')}>
@@ -309,22 +327,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
           </header>
 
           <main className="flex-1 min-w-0 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
-            {user?.role === 'SUPER_ADMIN' && (
-              <div role="status" className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-                <LifeBuoy className="w-5 h-5 text-amber-600 shrink-0" />
-                <p className="flex-1 min-w-0">
-                  <strong className="font-semibold">Support mode:</strong>{' '}
-                  {school ? <>you are working inside <strong>{school.name}</strong> as Edcruiter support. Your visit is in the school&apos;s activity log.</> : 'this school could not be loaded.'}
-                </p>
-                <button
-                  type="button"
-                  onClick={async () => { await exitSupportMode(schoolId); window.location.href = '/superadmin'; }}
-                  className={buttonClass('secondary', 'sm')}
-                >
-                  <LogOut className="w-4 h-4" /> Exit support mode
-                </button>
-              </div>
-            )}
+            <ViewAsBar />
             {blocked && school && (
               <div role="status" className="flex gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
                 <TriangleAlert className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
@@ -348,6 +351,11 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                     <a className="font-semibold underline" href="mailto:edcruiterofficial@gmail.com">edcruiterofficial@gmail.com</a> with your school name.
                   </p>
                 </div>
+              </div>
+            )}
+            {isManagement(user?.role) && (
+              <div role="status" className="rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-950">
+                <strong className="font-semibold">Management view:</strong> you can see every report, task and activity across the team, and add or edit. Deleting, billing and payments, team and role changes, and school settings stay with the school admin.
               </div>
             )}
             {user?.role === 'SCHOOL_ADMIN' && <PaymentReminder schoolId={schoolId} />}

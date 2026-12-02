@@ -25,17 +25,14 @@ export function cleanIdentifier(text: string): string {
 }
 
 /**
- * The message staff copy and send a candidate. It says plainly what each part
- * is: the link that opens their application, and, if that stops working, where
- * to go and the two things to type there (the mobile or email they applied
- * with, and their application ID).
+ * The message staff copy and send a candidate: one link that opens their
+ * application, and their application ID to keep.
  */
 export function applicationMessage(input: {
   firstName: string;
   schoolName: string;
   post: string;
   link: string;
-  loginUrl: string;
   applicationId?: string;
   validDays: number;
 }): string {
@@ -43,17 +40,11 @@ export function applicationMessage(input: {
     `Hello ${input.firstName},`,
     `Here is how to continue your application to ${input.schoolName}${input.post ? ` for the ${input.post} post` : ''}.`,
     '',
-    `1. Tap this link. It opens your application straight away, no password needed. It works for ${input.validDays} days:`,
+    `Tap this link. It opens your application straight away, with nothing to type. It works for ${input.validDays} days:`,
     input.link,
   ];
-  if (input.applicationId) {
-    lines.push(
-      '',
-      `2. If the link has stopped working, open ${input.loginUrl} and type:`,
-      '   - Mobile number or email: the one you applied with',
-      `   - Application ID: ${input.applicationId}`,
-    );
-  }
+  // Only the one link: a second address here led people to the sign-in page.
+  if (input.applicationId) lines.push('', `Your application ID is ${input.applicationId}. You do not need to type it.`);
   lines.push('', 'Please keep this message private: the link opens your application.');
   return lines.join('\n');
 }

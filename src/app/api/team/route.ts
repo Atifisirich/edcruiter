@@ -42,7 +42,7 @@ function schoolIdParam(req: NextRequest) {
 
 export async function GET(req: NextRequest) {
   try {
-    const ctx = await requireSchoolAccess(schoolIdParam(req), { minRole: 'SCHOOL_ADMIN' });
+    const ctx = await requireSchoolAccess(schoolIdParam(req), { minRole: 'SCHOOL_ADMIN', managementView: true });
     const school = db.getSchoolById(ctx.schoolId);
     const members = db.getUsersBySchool(ctx.schoolId).map((u) => present(u, ctx.user.id, school));
     return NextResponse.json({

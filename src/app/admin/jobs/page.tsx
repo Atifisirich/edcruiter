@@ -11,7 +11,7 @@ import EditVacancyModal from '@/components/admin/EditVacancyModal';
 import { useAdmin } from '@/components/admin/adminContext';
 import { PageHeader, buttonClass } from '@/components/admin/ui';
 import { SLOKA_SCHOOL_ID } from '@/lib/defaultData';
-import { isHiringTeam } from '@/lib/permissions';
+import { canEdit, isHiringTeam } from '@/lib/permissions';
 import { inviteLength, MODE_LABEL, modeOf } from '@/lib/interviewMode';
 import { appliedTo } from '@/lib/vacancyCandidates';
 import SubjectCounts from '@/components/admin/SubjectCounts';
@@ -37,7 +37,8 @@ export default function SchoolJobsPage() {
   const [copiedJobId, setCopiedJobId] = useState<string | null>(null);
 
   // The school admin and HR run vacancies; reviewers only read them.
-  const canManage = isHiringTeam(user?.role);
+  const canManage = canEdit(user?.role);
+  const canDeleteJob = isHiringTeam(user?.role);
 
   const schoolId =
     (typeof window !== 'undefined' && localStorage.getItem('edcruiter_school_id')) || SLOKA_SCHOOL_ID;
@@ -298,14 +299,14 @@ export default function SchoolJobsPage() {
                           >
                             <Pencil className="w-3 h-3" /> Edit
                           </button>
-                          <button
+                          {canDeleteJob && (<button
                             type="button"
                             onClick={() => { setDeleteError(''); setDeleting(job); }}
                             aria-label={`Delete ${job.title}`}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-700 text-slate-700 text-[11px] font-bold cursor-pointer transition-colors"
                           >
                             <Trash2 className="w-3 h-3" /> Delete
-                          </button>
+                          </button>)}
                         </div>
                       )}
                     </div>

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
 import { Shield, Building2, Plus, FileText, Trash2, LifeBuoy } from 'lucide-react';
 import { enterSupportMode } from '@/lib/supportMode';
 import { SEAT_TYPES, seatLimitsOf } from '@/lib/seats';
@@ -276,6 +277,10 @@ export default function SuperAdminPage() {
             Manage multi-tenant school onboarding, billing statuses, and platform-wide security audit trails.
           </p>
         </div>
+
+        <Link href="/superadmin/fairs" className="px-4 py-2.5 rounded-xl text-sm font-bold bg-indigo-600 text-white hover:bg-indigo-700">
+          Hiring fairs
+        </Link>
 
         {/* Support mode lives on each school below: "Open workspace". */}
         <div className="flex items-start gap-2.5 bg-amber-50 p-3.5 rounded-2xl border border-amber-200 max-w-sm">

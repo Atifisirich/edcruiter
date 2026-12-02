@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { after, NextRequest, NextResponse } from 'next/server';
 import { logAiUsage } from '@/lib/aiUsage';
 import fs from 'fs';
 import { db } from '@/lib/db';
@@ -16,67 +16,25 @@ const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
 const MAX_PDF_BYTES = 20 * 1024 * 1024;
 
 /**
- * Stores and analyzes a candidate's CV. Requires the uploading session to be
- * that exact candidate (no auth previously existed at all, and the saved
- * extension was hardcoded `.pdf` from the request path rather than checked
- * against the file's actual type). Storage now follows the same safe-path,
- * server-generated-filename rules as /api/upload.
+ * Reads a saved CV: the AI audit and the CV's own words. When the AI cannot
+ * read it there is no report, and a reviewer opens the file instead.
  */
-export async function POST(req: NextRequest) {
-  try {
-    const formData = await req.formData();
-    const file = formData.get('file') as File | null;
-    const schoolId = formData.get('school_id') as string | null;
-    const candidateId = formData.get('candidate_id') as string | null;
-    const claimedName = String(formData.get('claimed_name') || '').trim();
-    const claimedQualification = String(formData.get('claimed_qualification') || '').trim();
-    const claimedExperience = String(formData.get('claimed_experience') || '').trim();
-    const claimedSubject = String(formData.get('claimed_subject') || '').trim();
-    const claimedPriorOrg = String(formData.get('claimed_prior_org') || '').trim();
-
-    if (!candidateId) {
-      return NextResponse.json({ error: 'candidate_id is required' }, { status: 400 });
-    }
-    const candidate = await requireCandidate(candidateId);
-    assertSchoolActive(candidate.schoolId);
-    const requirements = requirementsOf(db.getSchoolById(candidate.schoolId));
-
-    const rl = checkRateLimit(req, 'resume-upload', { max: 10, windowMs: 60 * 60_000 });
-    if (!rl.allowed) {
-      return NextResponse.json({ error: 'Too many resume uploads this hour.' }, { status: 429 });
-    }
-
-    if (!file) {
-      return NextResponse.json({ error: 'No PDF file provided' }, { status: 400 });
-    }
-    if (file.size > MAX_PDF_BYTES) {
-      return NextResponse.json({ error: 'PDF is too large (20MB limit).' }, { status: 413 });
-    }
-    const ext = extensionForMime(file.type, 'resume');
-    if (!ext) {
-      return NextResponse.json({ error: 'Only PDF resumes are accepted.' }, { status: 415 });
-    }
-
-    const bytes = await file.arrayBuffer();
-    const buffer = Buffer.from(bytes);
-
-    ensureUploadsDir();
-    const filename = randomUploadFilename('resume', ext);
-    const absPath = safeUploadPath(filename);
-    if (!absPath) {
-      return NextResponse.json({ error: 'Could not resolve a safe storage path.' }, { status: 500 });
-    }
-    fs.writeFileSync(absPath, buffer);
-    db.recordUploadOwner({
-      filename,
-      candidate_id: candidate.candidateId,
-      school_id: candidate.schoolId,
-      created_at: new Date().toISOString()
-    });
-
-    const publicUrl = mediaUrlFor(filename);
-
-    let report: ResumeAnalysisReport | undefined = undefined;
+async function readUploadedCv({
+  schoolId, candidateId, buffer, publicUrl, requirements,
+  claimedName, claimedQualification, claimedExperience, claimedSubject, claimedPriorOrg,
+}: {
+  schoolId: string;
+  candidateId: string;
+  buffer: Buffer;
+  publicUrl: string;
+  requirements: ReturnType<typeof requirementsOf>;
+  claimedName: string;
+  claimedQualification: string;
+  claimedExperience: string;
+  claimedSubject: string;
+  claimedPriorOrg: string;
+}): Promise<void> {
+  let report: ResumeAnalysisReport | undefined = undefined;
 
     // Direct Gemini Multimodal PDF Ingestion
     if (ai && buffer.length <= MAX_PDF_BYTES) {
@@ -89,7 +47,7 @@ export async function POST(req: NextRequest) {
           }
         };
 
-        const existing = schoolId && candidateId ? db.getCandidateById(schoolId, candidateId) : undefined;
+        const existing = db.getCandidateById(schoolId, candidateId);
         const formName = claimedName || existing?.name || '';
         const formQual = claimedQualification || existing?.qualification || '';
         const formExp = claimedExperience || existing?.experience_band || '';
@@ -172,18 +130,9 @@ Output ONLY valid JSON:
         const responseText = response.text ? response.text.trim() : '';
         const cleanJson = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
         report = JSON.parse(cleanJson);
-        // Not a CV: refuse it here, so the candidate is asked for a proper one
-        // instead of moving on with something that cannot be assessed.
         const parsed = report as unknown as { is_cv?: boolean; name_on_cv?: string; qualifications_match?: { degrees_found?: string[] }; total_experience_years?: number };
         const hasNoCvContent = !String(parsed.name_on_cv || '').trim() && !(parsed.qualifications_match?.degrees_found || []).length && !Number(parsed.total_experience_years);
-        if (parsed.is_cv === false || hasNoCvContent) {
-          try { fs.unlinkSync(absPath); } catch {}
-          return NextResponse.json({
-            success: false,
-            not_a_cv: true,
-            error: 'This does not look like a CV. Please upload your CV as a PDF. It should show your name, your qualifications and your teaching experience.'
-          }, { status: 422 });
-        }
+        const notACv = parsed.is_cv === false || hasNoCvContent;
 
         report = reconcileResumeWithClaims(
           {
@@ -200,42 +149,102 @@ Output ONLY valid JSON:
           '',
           requirements
         );
+        if (notACv) {
+          const warning = 'The uploaded file does not look like a CV. Ask the candidate for their CV.';
+          report = { ...report, overall_fitment_score: 1, eligibility_verdict: 'needs_review', eligibility_summary: warning, red_flags: [warning, ...(report.red_flags ?? [])] };
+        }
       } catch (pdfErr) {
         console.warn('Gemini multimodal PDF analysis fallback:', pdfErr);
       }
     }
 
-    // When the AI could not read the PDF there is no report. The old fallback
-    // built one from the typed form fields alone and presented it as an audit
-    // of the CV; a reviewer now sees "not read" and opens the file instead.
-    const read = Boolean(report);
+  // Kept so the teaching profile can score the CV and quote from it.
+  const resumeText = await readCvText(new Uint8Array(buffer));
+  // They may have replaced the CV while this one was being read.
+  if (db.getCandidateById(schoolId, candidateId)?.resume_url !== publicUrl) return;
+  db.updateCandidate(schoolId, candidateId, { resume_text: resumeText, ...(report ? { resume_analysis: report } : {}) });
+}
 
-    // The CV's own words, kept so the teaching profile can score the CV and quote
-    // from it. Before this the upload kept only the audit, and the profile's CV
-    // review had nothing to read.
-    const resumeText = await readCvText(new Uint8Array(buffer));
+/**
+ * Stores a candidate's CV, replies, then reads it. Requires the uploading session to be
+ * that exact candidate (no auth previously existed at all, and the saved
+ * extension was hardcoded `.pdf` from the request path rather than checked
+ * against the file's actual type). Storage now follows the same safe-path,
+ * server-generated-filename rules as /api/upload.
+ */
+export async function POST(req: NextRequest) {
+  try {
+    const formData = await req.formData();
+    const file = formData.get('file') as File | null;
+    const schoolId = formData.get('school_id') as string | null;
+    const candidateId = formData.get('candidate_id') as string | null;
+    const claimedName = String(formData.get('claimed_name') || '').trim();
+    const claimedQualification = String(formData.get('claimed_qualification') || '').trim();
+    const claimedExperience = String(formData.get('claimed_experience') || '').trim();
+    const claimedSubject = String(formData.get('claimed_subject') || '').trim();
+    const claimedPriorOrg = String(formData.get('claimed_prior_org') || '').trim();
 
-    if (schoolId && candidateId) {
-      const updates: Record<string, unknown> = {
-        resume_url: publicUrl,
-        resume_text: resumeText,
-        ...(report ? { resume_analysis: report } : {})
-      };
+    if (!candidateId) {
+      return NextResponse.json({ error: 'candidate_id is required' }, { status: 400 });
+    }
+    const candidate = await requireCandidate(candidateId);
+    assertSchoolActive(candidate.schoolId);
+    const requirements = requirementsOf(db.getSchoolById(candidate.schoolId));
+
+    const rl = checkRateLimit(req, 'resume-upload', { max: 10, windowMs: 60 * 60_000 });
+    if (!rl.allowed) {
+      return NextResponse.json({ error: 'Too many resume uploads this hour.' }, { status: 429 });
+    }
+
+    if (!file) {
+      return NextResponse.json({ error: 'No PDF file provided' }, { status: 400 });
+    }
+    if (file.size > MAX_PDF_BYTES) {
+      return NextResponse.json({ error: 'PDF is too large (20MB limit).' }, { status: 413 });
+    }
+    const ext = extensionForMime(file.type, 'resume');
+    if (!ext) {
+      return NextResponse.json({ error: 'Only PDF resumes are accepted.' }, { status: 415 });
+    }
+
+    const bytes = await file.arrayBuffer();
+    const buffer = Buffer.from(bytes);
+
+    ensureUploadsDir();
+    const filename = randomUploadFilename('resume', ext);
+    const absPath = safeUploadPath(filename);
+    if (!absPath) {
+      return NextResponse.json({ error: 'Could not resolve a safe storage path.' }, { status: 500 });
+    }
+    fs.writeFileSync(absPath, buffer);
+    db.recordUploadOwner({
+      filename,
+      candidate_id: candidate.candidateId,
+      school_id: candidate.schoolId,
+      created_at: new Date().toISOString()
+    });
+
+    const publicUrl = mediaUrlFor(filename);
+
+    // Saved straight away, so the candidate can carry on. An earlier CV's
+    // reading is cleared: it was about a different file.
+    if (schoolId) {
+      const updates: Partial<Candidate> = { resume_url: publicUrl, resume_text: '', resume_analysis: undefined };
       if (claimedName) updates.name = claimedName;
       if (claimedQualification) updates.qualification = claimedQualification;
       if (claimedExperience) updates.experience_band = claimedExperience;
       if (claimedSubject) updates.applied_subject = claimedSubject;
       if (claimedPriorOrg) updates.prior_org = claimedPriorOrg;
-      db.updateCandidate(schoolId, candidateId, updates as Partial<Candidate>);
+      db.updateCandidate(schoolId, candidateId, updates);
+
+      // Reading the CV takes about 20 seconds, so it happens after the reply.
+      after(() => readUploadedCv({
+        schoolId, candidateId, buffer, publicUrl, requirements,
+        claimedName, claimedQualification, claimedExperience, claimedSubject, claimedPriorOrg,
+      }).catch((e) => console.warn('CV reading failed:', e)));
     }
 
-    return NextResponse.json({
-      success: true,
-      url: publicUrl,
-      filename,
-      read,
-      report
-    });
+    return NextResponse.json({ success: true, url: publicUrl, filename });
   } catch (error) {
     return authErrorResponse(error) ?? NextResponse.json({ error: 'Failed to process and analyze PDF resume' }, { status: 500 });
   }

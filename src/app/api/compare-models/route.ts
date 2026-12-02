@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
     // Internal QA tool that runs two live model calls per stage on a real
     // candidate's submission — school admin and above only, and rate-limited
     // since each call is billed API usage.
-    const ctx = await requireSchoolAccess(body.school_id, { minRole: 'SCHOOL_ADMIN' });
+    const ctx = await requireSchoolAccess(body.school_id, { minRole: 'SCHOOL_ADMIN', managementView: true });
     assertSchoolActive(ctx.schoolId);
     const rl = checkRateLimit(req, 'compare-models', { max: 10, windowMs: 60 * 60_000 });
     if (!rl.allowed) {

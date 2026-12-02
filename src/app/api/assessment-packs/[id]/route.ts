@@ -24,7 +24,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     const { id } = await params;
     const pack = db.getAssessmentPackById(id);
     if (!pack) return NextResponse.json({ error: 'Test not found' }, { status: 404 });
-    const ctx = await requireSchoolAccess(pack.school_id, { anyOf: HIRING_TEAM });
+    const ctx = await requireSchoolAccess(pack.school_id, { anyOf: HIRING_TEAM, managementView: true });
     assertSchoolActive(ctx.schoolId);
 
     if (pack.status === 'active' && !isAdmin(ctx.role)) {

@@ -55,12 +55,12 @@ describe('entryKind', () => {
 
 describe('applicationMessage', () => {
   it('labels the link and the application ID so the candidate knows which is which', () => {
-    const m = applicationMessage({ firstName: 'Mansi', schoolName: 'Sloka', post: 'English teacher', link: 'https://e.com/api/candidates/magic-login?token=t', loginUrl: 'https://e.com/candidate/login', applicationId: 'EDC-ENG-A4K2', validDays: 7 });
+    const m = applicationMessage({ firstName: 'Mansi', schoolName: 'Sloka', post: 'English teacher', link: 'https://e.com/api/candidates/magic-login?token=t', applicationId: 'EDC-ENG-A4K2', validDays: 7 });
     expect(m).toContain('Hello Mansi');
-    expect(m).toContain('1. Tap this link');
+    expect(m).toContain('Tap this link');
     expect(m).toContain('https://e.com/api/candidates/magic-login?token=t');
-    expect(m).toContain('open https://e.com/candidate/login and type');
-    expect(m).toContain('Application ID: EDC-ENG-A4K2');
+    expect(m.match(/https?:/g)).toHaveLength(1);
+    expect(m).toContain('application ID is EDC-ENG-A4K2');
     expect(m).not.toContain('Code:');
   });
 });

@@ -27,7 +27,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     // Passing a teacher on or stopping them is HR's job (or the admin's). The
     // reviewer gives a report card on the candidate's report instead.
-    const ctx = await requireSchoolAccess(interview.school_id, { anyOf: HIRING_TEAM });
+    const ctx = await requireSchoolAccess(interview.school_id, { anyOf: HIRING_TEAM, managementView: true });
     if (interview.status !== 'scheduled') {
       return NextResponse.json({ error: 'This interview is no longer open.' }, { status: 409 });
     }

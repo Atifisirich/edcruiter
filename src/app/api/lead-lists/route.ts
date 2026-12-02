@@ -26,7 +26,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
-    const ctx = await requireSchoolAccess(body.school_id, { anyOf: HIRING_TEAM });
+    const ctx = await requireSchoolAccess(body.school_id, { anyOf: HIRING_TEAM, managementView: true });
     assertSchoolActive(ctx.schoolId);
     const name = String(body.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
     if (name.length < 2) return NextResponse.json({ error: 'Give the list a name, such as “November job portal leads”.' }, { status: 400 });

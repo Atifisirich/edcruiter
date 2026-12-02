@@ -8,7 +8,7 @@ import { Badge, Card, CardHeader, EmptyState, PageHeader, SaveBar, buttonClass, 
 import JobEditor, { type Person } from '@/components/admin/payguide/JobEditor';
 import PayGuideImport from '@/components/admin/payguide/PayGuideImport';
 import { combineRoles } from '@/lib/payGuideImport';
-import { isAdmin } from '@/lib/permissions';
+import { canViewAll } from '@/lib/permissions';
 import { gradeSummary, type PotState } from '@/lib/payGuide';
 import {
   blankRole, copyRole, displayName, fromServer, isComplete, levelLabel, payRangeText, problemsOf, setUsual, sharesLevels, toServer, typicalRoles, type EditRole,
@@ -108,7 +108,7 @@ export default function PayGuidePage() {
   const campusName = !multi ? 'your school' : current === ALL ? 'every campus' : branches.find((b) => b.id === current)?.name ?? 'this campus';
   const deciderFor = (branch: string) => campusDeciders[branch] ? people.find((p) => p.id === campusDeciders[branch])?.name ?? 'the school admin' : 'the school admin';
 
-  if (user && !isAdmin(user.role)) return <PageHeader title="Pay Guide" description="Only the school admin can see this." />;
+  if (user && !canViewAll(user.role)) return <PageHeader title="Pay Guide" description="Only the school admin and management can see this." />;
 
   const change = (next: EditRole[]) => { setRoles(next); setDirty(true); setError(''); };
   const update = (key: string, next: EditRole) => roles && change(roles.map((r) => (r.key === key ? next : r)));

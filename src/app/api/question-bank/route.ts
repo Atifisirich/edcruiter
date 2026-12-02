@@ -21,7 +21,7 @@ const BANKS = { ...SUBJECT_BANKS, pedagogy: PEDAGOGY_BANK };
 export async function GET(req: NextRequest) {
   try {
     const url = new URL(req.url);
-    await requireSchoolAccess(url.searchParams.get('school_id'), { anyOf: HIRING_TEAM });
+    await requireSchoolAccess(url.searchParams.get('school_id'), { anyOf: HIRING_TEAM, managementView: true });
     const state = db.getBankState();
 
     const subject = url.searchParams.get('subject');

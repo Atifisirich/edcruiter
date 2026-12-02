@@ -29,7 +29,6 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       schoolName: school.name,
       post: [candidate.applied_subject, 'teacher'].filter(Boolean).join(' '),
       link,
-      loginUrl,
       applicationId: candidate.invite_code,
       validDays,
     });

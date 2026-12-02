@@ -12,7 +12,7 @@ describe('destinationAfterSignIn', () => {
     expect(destinationAfterSignIn({ role: 'SUPER_ADMIN' })).toBe('/superadmin');
     expect(destinationAfterSignIn({ role: 'REPORTING_MANAGER' })).toBe('/reviewer/rm');
     expect(destinationAfterSignIn({ role: 'INSTITUTE_HEAD' })).toBe('/reviewer/ih');
-    expect(destinationAfterSignIn({ role: 'FINAL_DECISION_MAKER' })).toBe('/reviewer/coo');
+    expect(destinationAfterSignIn({ role: 'FINAL_DECISION_MAKER' })).toBe('/admin');
   });
 
   it('returns a member to the page they were trying to open', () => {

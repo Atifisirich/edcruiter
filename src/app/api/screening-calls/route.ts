@@ -28,7 +28,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
-    const ctx = await requireSchoolAccess(body.school_id, { anyOf: HIRING_TEAM });
+    const ctx = await requireSchoolAccess(body.school_id, { anyOf: HIRING_TEAM, managementView: true });
     assertSchoolActive(ctx.schoolId);
     const rl = checkRateLimit(req, 'screening-call', { max: 200, windowMs: 60 * 60_000 });
     if (!rl.allowed) return NextResponse.json({ error: 'Too many calls this hour. Try again later.' }, { status: 429 });

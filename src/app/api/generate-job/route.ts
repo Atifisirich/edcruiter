@@ -11,7 +11,7 @@ import { cleanMode } from '@/lib/interviewMode';
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const ctx = await requireSchoolAccess(body.school_id, { anyOf: HIRING_TEAM });
+    const ctx = await requireSchoolAccess(body.school_id, { anyOf: HIRING_TEAM, managementView: true });
     assertSchoolActive(ctx.schoolId);
     const rl = checkRateLimit(req, 'generate-job', { max: 30, windowMs: 60 * 60_000 });
     if (!rl.allowed) {

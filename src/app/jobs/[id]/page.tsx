@@ -1,6 +1,5 @@
 'use client';
 
-import { EXPERIENCE_OPTIONS } from '@/lib/experience';
 import { useAccountPrefill } from '@/components/teacherAccounts/useAccountPrefill';
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
@@ -10,7 +9,7 @@ import {
   ShieldCheck, Clock, Briefcase, GraduationCap, Video, Users, Loader2,
   ArrowLeft, Check, BookOpen, AlertCircle, Share2, DollarSign
 } from 'lucide-react';
-import { OTHER_QUALIFICATION, QUALIFICATION_GROUPS } from '@/lib/qualifications';
+import { OTHER_QUALIFICATION } from '@/lib/qualifications';
 
 // Only real vacancies a school published are shown; the page used to hold three
 // fake postings, so /jobs/job_001 showed a job that did not exist, with a form
@@ -84,8 +83,6 @@ export default function PublicJobApplicationPage() {
     name: '',
     email: '',
     phone: '',
-    dob: '',
-    age: '',
     qualification: '',
     experience_band: '',
     prior_org: '',
@@ -94,21 +91,6 @@ export default function PublicJobApplicationPage() {
 
   const fromAccount = useAccountPrefill(setApplicantData, setOtherQualification);
 
-  const handleDobChange = (newDob: string) => {
-    if (!newDob) {
-      setApplicantData(prev => ({ ...prev, dob: '', age: '' }));
-      return;
-    }
-    const birthDate = new Date(newDob);
-    const today = new Date();
-    let calculatedAge = today.getFullYear() - birthDate.getFullYear();
-    const m = today.getMonth() - birthDate.getMonth();
-    if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
-      calculatedAge--;
-    }
-    setApplicantData(prev => ({ ...prev, dob: newDob, age: calculatedAge > 0 ? calculatedAge.toString() : '0' }));
-  };
-
   const handleApply = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!applicantData.name.trim() || !applicantData.email.trim() || !applicantData.phone.trim()) {
@@ -116,10 +98,6 @@ export default function PublicJobApplicationPage() {
       return;
     }
 
-    if (applicantData.qualification === OTHER_QUALIFICATION && !otherQualification.trim()) {
-      alert('Please type your qualification.');
-      return;
-    }
     if (!job) return;
     setSubmitting(true);
     try {
@@ -135,8 +113,7 @@ export default function PublicJobApplicationPage() {
           name: applicantData.name.trim(),
           email: applicantData.email.trim(),
           phone: applicantData.phone.trim(),
-          dob: applicantData.dob,
-          age: applicantData.age ? parseInt(applicantData.age) : undefined,
+          // No boxes for these: a signed-in teacher's account fills them, and stage 1 shows them for checking.
           qualification: applicantData.qualification === OTHER_QUALIFICATION ? otherQualification.trim() : applicantData.qualification,
           experience_band: applicantData.experience_band,
           prior_org: applicantData.prior_org.trim(),
@@ -395,6 +372,7 @@ export default function PublicJobApplicationPage() {
 
             <form onSubmit={handleApply} className="space-y-4 text-xs">
               {fromAccount && <p className="text-slate-500">Filled in from your teacher account. Check it before you send.</p>}
+              <p className="text-slate-500">You add your date of birth, qualification, experience and CV in the next step.</p>
               <div className="space-y-3.5">
                 <div>
                   <label className="block text-slate-700 font-bold mb-1">Full Legal Name *</label>
@@ -434,81 +412,6 @@ export default function PublicJobApplicationPage() {
                   </div>
                 </div>
 
-                {/* One field per row: side by side, the date box and age box spilled into Highest Qualification. */}
-                <div className="space-y-3">
-                  <div className="min-w-0">
-                    <label className="block text-slate-700 font-bold mb-1">Date of Birth &amp; Age *</label>
-                    <div className="flex gap-2">
-                      <input
-                        type="date"
-                        required
-                        value={applicantData.dob}
-                        onChange={e => handleDobChange(e.target.value)}
-                        className="min-w-0 flex-1 p-3 rounded-xl bg-slate-50 border border-slate-300 text-slate-900 focus:border-indigo-600 focus:outline-none"
-                      />
-                      <input
-                        type="text"
-                        value={applicantData.age ? `Age: ${applicantData.age}` : 'Age: —'}
-                        readOnly
-                        aria-label="Age"
-                        className="w-24 shrink-0 px-1 py-3 rounded-xl bg-slate-100 border border-slate-200 text-indigo-700 font-bold text-center text-xs"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="min-w-0">
-                    <label className="block text-slate-700 font-bold mb-1">Highest Qualification *</label>
-                    <select
-                      required
-                      value={applicantData.qualification}
-                      onChange={e => setApplicantData({...applicantData, qualification: e.target.value})}
-                      className="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-slate-900 focus:border-indigo-600 focus:outline-none"
-                    >
-                      <option value="" disabled>Select your qualification…</option>
-                      {QUALIFICATION_GROUPS.map((g) => (
-                        <optgroup key={g.label} label={g.label}>
-                          {g.options.map((opt) => (<option key={opt} value={opt}>{opt}</option>))}
-                        </optgroup>
-                      ))}
-                      <option value={OTHER_QUALIFICATION}>Other degree or qualification (type below)</option>
-                    </select>
-                    {applicantData.qualification === OTHER_QUALIFICATION && (
-                      <input
-                        type="text"
-                        required
-                        value={otherQualification}
-                        onChange={(e) => setOtherQualification(e.target.value)}
-                        maxLength={120}
-                        placeholder="Type your qualification (e.g. B.Tech Computer Science with B.Ed)"
-                        className="mt-2 w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-slate-900 focus:border-indigo-600 focus:outline-none"
-                      />
-                    )}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-slate-700 font-bold mb-1">Teaching Experience *</label>
-                  <select
-                    required
-                    value={applicantData.experience_band}
-                    onChange={e => setApplicantData({...applicantData, experience_band: e.target.value})}
-                    className="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-slate-900 focus:border-indigo-600 focus:outline-none"
-                  >
-                    <option value="" disabled>Select your experience…</option>
-                    {EXPERIENCE_OPTIONS.map((x) => <option key={x} value={x}>{x}</option>)}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-slate-700 font-bold mb-1">Previous School / Organization</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Delhi Public School, Hyderabad"
-                    value={applicantData.prior_org}
-                    onChange={e => setApplicantData({...applicantData, prior_org: e.target.value})}
-                    className="w-full p-3 rounded-xl bg-slate-50 border border-slate-300 text-slate-900 focus:border-indigo-600 focus:outline-none"
-                  />
-                </div>
               </div>
 
               <label className="flex items-start gap-2.5 pt-2 text-[11px] text-slate-600 cursor-pointer">

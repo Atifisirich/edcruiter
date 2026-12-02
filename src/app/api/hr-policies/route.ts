@@ -33,7 +33,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const ctx = await requireSchoolAccess(body.school_id, { minRole: 'SCHOOL_ADMIN' });
+    const ctx = await requireSchoolAccess(body.school_id, { minRole: 'SCHOOL_ADMIN', managementView: true });
 
     if (body.generate) {
       assertSchoolActive(ctx.schoolId);
@@ -100,7 +100,7 @@ export async function PUT(req: NextRequest) {
   try {
     const body = await req.json();
     if (!body.id) return NextResponse.json({ error: 'id is required' }, { status: 400 });
-    const ctx = await requireSchoolAccess(body.school_id, { minRole: 'SCHOOL_ADMIN' });
+    const ctx = await requireSchoolAccess(body.school_id, { minRole: 'SCHOOL_ADMIN', managementView: true });
 
     const updates: Partial<HRPolicyDocument> = {};
     if (typeof body.title === 'string') updates.title = body.title;

@@ -46,6 +46,28 @@ export function isReviewer(role: UserRole | string | undefined): boolean {
   return accessOf(role) === 'reviewer';
 }
 
+/** The access levels a school's workspace can be previewed as (support mode "view as"). Keep in step with VIEW_AS_ROLES in session.ts. */
+export const VIEW_AS_LEVELS: UserRole[] = ['SCHOOL_ADMIN', 'HR', 'REPORTING_MANAGER', 'INSTITUTE_HEAD', 'FINAL_DECISION_MAKER'];
+
+/** School management: the final-decision level. */
+export function isManagement(role: UserRole | string | undefined): boolean {
+  return role === 'FINAL_DECISION_MAKER';
+}
+
+/** Who may add and change things (never delete): the hiring team, and management. */
+export function canEdit(role: UserRole | string | undefined): boolean {
+  return isHiringTeam(role) || isManagement(role);
+}
+
+/**
+ * Who may open every report, task and activity page. Management sees all of
+ * the school's work, but can only look: nothing that changes or deletes data
+ * lets management in (see `managementView` in auth.ts, passed by read routes only).
+ */
+export function canViewAll(role: UserRole | string | undefined): boolean {
+  return isAdmin(role) || isManagement(role);
+}
+
 /**
  * A school admin who is also the school's management (the final decision), so
  * a small school can run with one person. The admin already has every power;

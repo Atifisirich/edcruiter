@@ -13,7 +13,7 @@ import { db } from '@/lib/db';
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
-    const ctx = await requireSchoolAccess(body.school_id, { anyOf: HIRING_TEAM });
+    const ctx = await requireSchoolAccess(body.school_id, { anyOf: HIRING_TEAM, managementView: true });
     assertSchoolActive(ctx.schoolId);
     if (typeof body.call_id !== 'string') return NextResponse.json({ error: 'call_id is required.' }, { status: 400 });
     const action = body.action === 'decline' ? 'decline' : body.action === 'dismiss' ? 'dismiss' : 'send_link';

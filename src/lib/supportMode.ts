@@ -32,6 +32,17 @@ export async function exitSupportMode(schoolId: string): Promise<void> {
   try { localStorage.removeItem(SCHOOL_KEY); } catch { /* storage blocked */ }
 }
 
+/** Preview the school as one of its roles (or null to go back to plain support mode). */
+export async function setViewAs(schoolId: string, role: string | null): Promise<void> {
+  const res = await fetch('/api/support-session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ school_id: schoolId, action: 'view_as', view_as: role }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Could not switch role');
+}
+
 export function storedSchoolId(): string {
   try { return localStorage.getItem(SCHOOL_KEY) || ''; } catch { return ''; }
 }

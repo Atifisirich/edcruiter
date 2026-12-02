@@ -53,7 +53,9 @@ function pastTheCall(schoolId: string, candidate: Candidate): string | null {
   if (candidate.not_responding) return `${candidate.not_responding.by_name} moved them to Not responding.`;
   if (candidate.rejected_by_school_at || candidate.status === 'rejected') return 'They are not moving forward.';
   if (candidate.rejected_by_candidate_at) return 'They withdrew.';
-  if (db.getStageResultsByCandidate(schoolId, candidate.id).length > 0) return 'They have already started the test.';
+  // For an online applicant the call comes after stage 1, so that stage alone does not count as started.
+  const started = db.getStageResultsByCandidate(schoolId, candidate.id).some((r) => !(candidate.call_after_details && r.stage_key === 'identity_verification'));
+  if (started) return 'They have already started the test.';
   return null;
 }
 

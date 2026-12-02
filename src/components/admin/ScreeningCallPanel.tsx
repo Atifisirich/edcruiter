@@ -6,7 +6,7 @@ import { groupName } from '@/lib/screeningFlow';
 import type { ScreeningCall } from '@/lib/types';
 import { buttonClass } from './ui';
 import { useAdmin } from './adminContext';
-import { isHiringTeam } from '@/lib/permissions';
+import { canEdit } from '@/lib/permissions';
 
 const STATUS: Record<ScreeningCall['status'], { label: string; cls: string }> = {
   scheduled: { label: 'Planned', cls: 'bg-slate-50 text-slate-700 border-slate-300' },
@@ -173,7 +173,7 @@ export default function ScreeningCallPanel({ candidateId, candidateName }: { can
   const [mode, setMode] = useState<'live' | 'demo'>('demo');
   const [starting, setStarting] = useState(false);
   const [busy, setBusy] = useState(false);
-  const canCall = isHiringTeam(user?.role);
+  const canCall = canEdit(user?.role);
 
   const load = useCallback(async () => {
     const r = await fetch(`/api/screening-calls?school_id=${encodeURIComponent(schoolId)}&candidate_id=${encodeURIComponent(candidateId)}`);

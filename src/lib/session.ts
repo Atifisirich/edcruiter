@@ -4,6 +4,11 @@ import { cookies } from 'next/headers';
 export const SESSION_COOKIE = 'edcruiter_session';
 export const OAUTH_STATE_COOKIE = 'edcruiter_oauth_state';
 export const CANDIDATE_COOKIE = 'edcruiter_candidate';
+/** Support mode: the role the platform owner is previewing a school as. Only honoured for a super admin. */
+export const VIEW_AS_COOKIE = 'edcruiter_view_as';
+
+/** The levels the platform owner can preview a workspace as. */
+export const VIEW_AS_ROLES = ['SCHOOL_ADMIN', 'HR', 'REPORTING_MANAGER', 'INSTITUTE_HEAD', 'FINAL_DECISION_MAKER'] as const;
 
 export const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 7;
 
@@ -71,6 +76,12 @@ export function readSessionToken(token: string | undefined): SessionUser | null 
   } catch {
     return null;
   }
+}
+
+export async function getViewAsRole(): Promise<(typeof VIEW_AS_ROLES)[number] | null> {
+  const jar = await cookies();
+  const value = jar.get(VIEW_AS_COOKIE)?.value;
+  return (VIEW_AS_ROLES as readonly string[]).includes(value ?? '') ? (value as (typeof VIEW_AS_ROLES)[number]) : null;
 }
 
 export async function getSessionUser() {

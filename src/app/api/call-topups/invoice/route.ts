@@ -7,7 +7,7 @@ import { invoicePdf } from '@/lib/invoicePdf';
 export async function GET(req: NextRequest) {
   try {
     const url = new URL(req.url);
-    const ctx = await requireSchoolAccess(url.searchParams.get('school_id'), { anyOf: ['SCHOOL_ADMIN'] });
+    const ctx = await requireSchoolAccess(url.searchParams.get('school_id'), { anyOf: ['SCHOOL_ADMIN'], managementView: true });
     const topup = db.getCallTopups(ctx.schoolId).find((t) => t.id === url.searchParams.get('id'));
     if (!topup?.invoice_no) return NextResponse.json({ error: 'There is no invoice for this.' }, { status: 404 });
     const pdf = await invoicePdf(topup);

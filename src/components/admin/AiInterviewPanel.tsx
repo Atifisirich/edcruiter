@@ -5,7 +5,7 @@ import { AlertTriangle, ExternalLink, Loader2, Mic, MessagesSquare, Send, Sparkl
 import AiInterviewReportView from '@/components/reviewer/report/AiInterviewReportView';
 import { useAdmin } from '@/components/admin/adminContext';
 import { buttonClass } from '@/components/admin/ui';
-import { isHiringTeam } from '@/lib/permissions';
+import { canEdit } from '@/lib/permissions';
 import type { AiInterview, InterviewMode } from '@/lib/types';
 import { MODE_LABEL } from '@/lib/interviewMode';
 
@@ -29,7 +29,7 @@ export default function AiInterviewPanel({
   onModeChange?: () => void | Promise<void>;
 }) {
   const { user, toast } = useAdmin();
-  const canRun = isHiringTeam(user?.role);
+  const canRun = canEdit(user?.role);
   const [interview, setInterview] = useState<AiInterview | null>(null);
   const [configured, setConfigured] = useState(true);
   const [loaded, setLoaded] = useState(false);

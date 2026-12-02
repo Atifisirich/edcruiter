@@ -235,6 +235,40 @@ export async function signUp(store: TeacherStore, session: CandidateSession | nu
   return teacher;
 }
 
+/**
+ * Creates an account for a teacher who came from a fair, with no application
+ * link. Nothing here is proof of anything: no application is linked until they
+ * confirm the email address or open an application link.
+ */
+export async function signUpForFair(store: TeacherStore, body: Record<string, unknown>): Promise<Teacher> {
+  if (body.accept_terms !== true) throw new ApiError(400, 'Accept the terms and privacy policy to create an account.');
+  const name = cleanText(body.name, 120);
+  const email = normalizeEmail(body.email);
+  const phone = phoneKey(typeof body.phone === 'string' ? body.phone : '') || null;
+  if (!name) throw new ApiError(400, 'Enter your name.');
+  if (!isValidEmail(email) || email.endsWith('.local')) throw new ApiError(400, 'Enter a valid email address.');
+  if (!phone || phone.length !== 10) throw new ApiError(400, 'Enter your 10 digit mobile number.');
+  const password = typeof body.password === 'string' ? body.password : '';
+  const problem = passwordProblem(password, email);
+  if (problem) throw new ApiError(400, problem);
+  if (await accountFor(store, email, phone)) throw new ApiError(409, 'There is already an account with this email or mobile number. Sign in instead.');
+
+  let teacher: Teacher;
+  try {
+    teacher = await store.createTeacher({ name, email, phone, password_hash: await hashPassword(password) });
+  } catch (e) {
+    if (e instanceof DuplicateTeacherError) throw new ApiError(409, 'There is already an account with this email or mobile number. Sign in instead.');
+    throw e;
+  }
+  try {
+    await store.addConsent({ teacher_id: teacher.id, kind: 'account_terms', version: TERMS_VERSION });
+  } catch (e) {
+    await store.deleteTeacher(teacher.id).catch(() => undefined);
+    throw e;
+  }
+  return teacher;
+}
+
 /** An email address, or a phone number in any common spelling. */
 function findByIdentifier(store: TeacherStore, identifier: string): Promise<Teacher | null> {
   if (identifier.includes('@')) return store.getTeacherByEmail(normalizeEmail(identifier));

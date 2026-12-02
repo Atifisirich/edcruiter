@@ -21,7 +21,7 @@ type CvRowResult =
 export async function POST(req: NextRequest) {
   try {
     const form = await req.formData();
-    const ctx = await requireSchoolAccess(String(form.get('school_id') || ''), { anyOf: HIRING_TEAM });
+    const ctx = await requireSchoolAccess(String(form.get('school_id') || ''), { anyOf: HIRING_TEAM, managementView: true });
     assertSchoolActive(ctx.schoolId);
 
     const files = form.getAll('files').filter((f): f is File => f instanceof File);

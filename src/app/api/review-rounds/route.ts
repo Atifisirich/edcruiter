@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
 /** Saves the school's review rounds. School admin only. */
 export async function PUT(req: NextRequest) {
   try {
-    const ctx = await requireSchoolAccess(schoolIdParam(req), { minRole: 'SCHOOL_ADMIN' });
+    const ctx = await requireSchoolAccess(schoolIdParam(req), { minRole: 'SCHOOL_ADMIN', managementView: true });
     const school = db.getSchoolById(ctx.schoolId);
     if (!school) return NextResponse.json({ error: 'School not found.' }, { status: 404 });
 

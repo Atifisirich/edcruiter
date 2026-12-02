@@ -20,7 +20,7 @@ function schoolIdParam(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
-    const ctx = await requireSchoolAccess(schoolIdParam(req), { minRole: 'SCHOOL_ADMIN' });
+    const ctx = await requireSchoolAccess(schoolIdParam(req), { minRole: 'SCHOOL_ADMIN', managementView: true });
     const body = await req.json().catch(() => null);
 
     if (body?.action === 'start') {
@@ -65,7 +65,7 @@ export async function POST(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   try {
-    const ctx = await requireSchoolAccess(schoolIdParam(req), { minRole: 'SCHOOL_ADMIN' });
+    const ctx = await requireSchoolAccess(schoolIdParam(req), { minRole: 'SCHOOL_ADMIN', managementView: true });
     const url = new URL(req.url);
     const session = getUpload(url.searchParams.get('upload_id') || '');
     if (!session || session.schoolId !== ctx.schoolId) {

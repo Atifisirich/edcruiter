@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
     const admin = isAdmin(ctx.role);
     const hr = accessOf(ctx.role) === 'hr';
     const all = db.getPolicyChanges(ctx.schoolId);
-    const requests = admin ? all : hr ? all.filter((r) => r.requested_by.id === ctx.user.id) : [];
+    const requests = admin || ctx.role === 'FINAL_DECISION_MAKER' ? all : hr ? all.filter((r) => r.requested_by.id === ctx.user.id) : [];
     const ordered = [...requests].sort((a, b) => (a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1) || b.requested_at.localeCompare(a.requested_at)).slice(0, 40);
     return NextResponse.json({ hr_can_edit: school?.hr_can_edit_policies === true, can_review: admin, is_hr: hr, requests: ordered });
   } catch (error) {

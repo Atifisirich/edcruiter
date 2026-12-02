@@ -15,7 +15,7 @@ import { MAX_SET_ASIDE_PER_REQUEST, isNotResponding, moveBack, setAside, setAsid
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
-    const ctx = await requireSchoolAccess(body.school_id, { anyOf: HIRING_TEAM });
+    const ctx = await requireSchoolAccess(body.school_id, { anyOf: HIRING_TEAM, managementView: true });
     const rl = checkRateLimit(req, 'not-responding', { max: 120, windowMs: 60 * 60_000 });
     if (!rl.allowed) return NextResponse.json({ error: 'Too many changes this hour. Try again shortly.' }, { status: 429 });
 

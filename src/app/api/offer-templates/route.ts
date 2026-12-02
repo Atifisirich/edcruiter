@@ -11,7 +11,7 @@ import { parseTemplates } from '@/lib/offerTemplates';
  */
 export async function GET(req: NextRequest) {
   try {
-    const ctx = await requireSchoolAccess(new URL(req.url).searchParams.get('school_id'), { anyOf: HIRING_TEAM });
+    const ctx = await requireSchoolAccess(new URL(req.url).searchParams.get('school_id'), { anyOf: HIRING_TEAM, managementView: true });
     return NextResponse.json({ templates: db.getSchoolById(ctx.schoolId)?.offer_letter_templates ?? [] });
   } catch (error) {
     return authErrorResponse(error) ?? NextResponse.json({ error: 'Could not load the offer letters.' }, { status: 500 });
@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
 export async function PUT(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
-    const ctx = await requireSchoolAccess(body.school_id, { anyOf: HIRING_TEAM });
+    const ctx = await requireSchoolAccess(body.school_id, { anyOf: HIRING_TEAM, managementView: true });
     assertSchoolActive(ctx.schoolId);
     const before = db.getSchoolById(ctx.schoolId)?.offer_letter_templates ?? [];
     const parsed = parseTemplates(body.templates, ctx.user.name, undefined, before);
