@@ -120,9 +120,11 @@ export default function LeadListPage() {
     } finally { setBusy(''); setMore(false); }
   };
 
-  const bulk = async (action: 'move' | 'set_aside' | 'recall' | 'decline') => {
+  const bulk = async (action: 'move' | 'move_back' | 'set_aside' | 'recall' | 'decline') => {
     const ids = [...picked];
     if (!ids.length) return;
+    if (action === 'move' && ids.length > 5 && !window.confirm(`Move ${ids.length} people into Candidates${list?.on_good_fit === 'move_and_invite' ? ' and send each of them the test link' : ''}?`)) return;
+    if (action === 'move_back' && !window.confirm(`Move ${ids.length} ${ids.length === 1 ? 'person' : 'people'} out of Candidates and back to Need a look? Nothing is deleted. A test link already sent cannot be taken back.`)) return;
     if (action === 'decline' && !window.confirm(`Send a polite “not this time” message to ${ids.length} ${ids.length === 1 ? 'person' : 'people'}? Each is told once.`)) return;
     setBusy(action);
     try {
@@ -256,7 +258,7 @@ export default function LeadListPage() {
               })}
             </div>
 
-            {tab !== 'good' && rows.length > 0 && (
+            {rows.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-sm">
                 <button type="button" onClick={() => setPicked(picked.size === rows.length ? new Set() : new Set(rows.map((r) => r.id)))} className="font-semibold text-slate-700 cursor-pointer">
                   {picked.size === rows.length ? 'Clear' : `Select all ${rows.length}`}
@@ -264,6 +266,9 @@ export default function LeadListPage() {
                 {picked.size > 0 && <span className="text-slate-500">{picked.size} selected:</span>}
                 {picked.size > 0 && (tab === 'look' || tab === 'aside') && (
                   <button type="button" onClick={() => void bulk('move')} disabled={!!busy} className={buttonClass('primary', 'sm')}><UserCheck className="w-4 h-4" /> Move to Candidates</button>
+                )}
+                {picked.size > 0 && tab === 'good' && (
+                  <button type="button" onClick={() => void bulk('move_back')} disabled={!!busy} className={buttonClass('secondary', 'sm')}><RotateCcw className="w-4 h-4" /> Move back to Need a look</button>
                 )}
                 {picked.size > 0 && (tab === 'look' || tab === 'queue') && (
                   <button type="button" onClick={() => void bulk('set_aside')} disabled={!!busy} className={buttonClass('secondary', 'sm')}><UserX className="w-4 h-4" /> Set aside</button>
@@ -286,7 +291,7 @@ export default function LeadListPage() {
               <ul className="divide-y divide-slate-100">
                 {rows.slice(0, 300).map((r) => (
                   <li key={r.id} className="flex items-start gap-3 px-4 py-3">
-                    {tab !== 'good' && (
+                    {(
                       <input type="checkbox" checked={picked.has(r.id)} onChange={(e) => setPicked((s) => { const n = new Set(s); if (e.target.checked) n.add(r.id); else n.delete(r.id); return n; })}
                         className="mt-1.5 w-4 h-4 accent-indigo-600" aria-label={`Select ${r.name}`} />
                     )}

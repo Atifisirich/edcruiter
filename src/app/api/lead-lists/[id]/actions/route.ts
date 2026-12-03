@@ -13,6 +13,7 @@ import { sarvamEnv } from '@/lib/screeningCall';
  *     move       → into Candidates (and the test link, if the list sends it)
  *     set_aside  → put aside, kept on the list's report
  *     recall     → back in the calling queue (for example everyone with no answer)
+ *     move_back  → out of Candidates and back into Need a look (undo a move); nothing is deleted
  *     decline    → a polite "not this time" message, once, for people set aside
  */
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -35,7 +36,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         if (c.lead?.status === 'moved') continue;
         const fresh = db.getCandidateById(ctx.schoolId, c.id);
         if (!fresh) continue;
-        const r = await moveLead(fresh, list, { invite: list.on_good_fit === 'move_and_invite', demo: !sarvamEnv() });
+        // Someone who already got the test link (moved before, then moved back) is not sent it twice.
+        const r = await moveLead(fresh, list, { invite: list.on_good_fit === 'move_and_invite' && !fresh.lead?.invited, demo: !sarvamEnv() });
         done++;
         if (r.invited) invited++;
       }
@@ -44,6 +46,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       for (const c of people) {
         if (c.lead?.status === 'moved' || c.lead?.status === 'calling') continue;
         setLead(c, 'set_aside', { text: `Set aside by ${ctx.user.name}`, key: 'set aside by hr' });
+        done++;
+      }
+    } else if (body.action === 'move_back') {
+      const now = new Date().toISOString();
+      for (const c of people) {
+        if (c.lead?.status !== 'moved') continue;
+        // Keeps whether the test link went out, so a later move does not send it again.
+        db.updateCandidate(ctx.schoolId, c.id, {
+          lead: { ...c.lead, status: 'needs_look', moved_at: undefined, updated_at: now, reason: `Moved back by ${ctx.user.name}`, reason_key: 'moved back' },
+        });
         done++;
       }
     } else if (body.action === 'recall') {
@@ -59,7 +71,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return NextResponse.json({ error: 'Unknown action.' }, { status: 400 });
     }
 
-    const word = { move: 'Moved to Candidates', set_aside: 'Set aside', recall: 'Put back in the calling queue', decline: 'Sent a polite decline to' }[body.action as 'move'];
+    const word = { move: 'Moved to Candidates', move_back: 'Moved back to Need a look', set_aside: 'Set aside', recall: 'Put back in the calling queue', decline: 'Sent a polite decline to' }[body.action as 'move'];
     auditAsStaff(ctx, ctx.schoolId, { action: `LEADS_${String(body.action).toUpperCase()}`, resource: `Lead list: ${list.name}`, details: `${word}: ${done} ${done === 1 ? 'person' : 'people'}.` });
     return NextResponse.json({ done, message: `${word}: ${done} ${done === 1 ? 'person' : 'people'}.${note}`, view: leadListView(ctx.schoolId, db.getLeadList(ctx.schoolId, id) ?? list) });
   } catch (error) {
