@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { authErrorResponse } from '@/lib/auth';
+import { ensureFairReminders } from '@/lib/fairs/reminders';
 import { getFairStore } from '@/lib/fairs/store';
 import type { FairStore } from '@/lib/fairs/types';
 import { ApiError } from '@/lib/teacherAccounts/service';
@@ -15,6 +16,7 @@ export async function withFairs(handler: (store: FairStore) => Promise<NextRespo
   try {
     const store = getFairStore();
     if (!store) return json({ error: OFF_MESSAGE }, 503);
+    ensureFairReminders();
     return await handler(store);
   } catch (error) {
     const auth = authErrorResponse(error);
@@ -28,4 +30,9 @@ export async function withFairs(handler: (store: FairStore) => Promise<NextRespo
 export async function readBody(req: Request): Promise<Record<string, unknown>> {
   const body: unknown = await req.json().catch(() => null);
   return body && typeof body === 'object' && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+}
+
+/** The site's own address, for links in emails. */
+export function appUrlOf(req: Request): string {
+  return process.env.NEXT_PUBLIC_APP_URL || new URL(req.url).origin;
 }

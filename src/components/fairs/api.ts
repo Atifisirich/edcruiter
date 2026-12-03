@@ -1,5 +1,5 @@
 /** One call to a fair route. A refusal is thrown with the server's own words. */
-export async function fairApi<T>(url: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH' = 'GET', body?: unknown): Promise<T> {
+export async function fairApi<T>(url: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' = 'GET', body?: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetch(url, {

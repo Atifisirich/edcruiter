@@ -8,6 +8,7 @@
 import { randomUUID } from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { withDefaults } from './rules';
 import type { FairRecord, FairStore, RecordFilter, RecordKind, RecordOf } from './types';
 
 const FILTERS = ['fair_id', 'school_id', 'teacher_id'] as const;
@@ -42,13 +43,13 @@ export function memoryFairStore(file?: string): FairStore {
   return {
     async get<K extends RecordKind>(kind: K, id: string) {
       const found = find(kind, id);
-      return found ? (structuredClone(found) as RecordOf<K>) : null;
+      return found ? withDefaults(structuredClone(found) as RecordOf<K>) : null;
     },
     async list<K extends RecordKind>(kind: K, filter: RecordFilter = {}) {
       const rows = load().filter(
         (r) => r.kind === kind && FILTERS.every((f) => filter[f] === undefined || (r as RecordFilter)[f] === filter[f]),
       );
-      return structuredClone(rows) as RecordOf<K>[];
+      return (structuredClone(rows) as RecordOf<K>[]).map(withDefaults);
     },
     async insert(record) {
       if (load().some((r) => r.id === record.id)) return false;
@@ -61,7 +62,7 @@ export function memoryFairStore(file?: string): FairStore {
       if (!found) return null;
       Object.assign(found, structuredClone(patch), { kind, id });
       save();
-      return structuredClone(found) as RecordOf<K>;
+      return withDefaults(structuredClone(found) as RecordOf<K>);
     },
     async remove(id) {
       records = load().filter((r) => r.id !== id);
@@ -107,7 +108,7 @@ export function supabaseFairStore(url: string, serviceRoleKey: string, fetchImpl
 
   async function get<K extends RecordKind>(kind: K, id: string): Promise<RecordOf<K> | null> {
     const rows = await request('GET', { select: 'data', id: `eq.${id}`, kind: `eq.${kind}`, limit: '1' });
-    return rows[0] ? (rows[0].data as RecordOf<K>) : null;
+    return rows[0] ? withDefaults(rows[0].data as RecordOf<K>) : null;
   }
 
   return {
@@ -119,7 +120,7 @@ export function supabaseFairStore(url: string, serviceRoleKey: string, fetchImpl
       // Supabase hands back at most a page at a time.
       for (let offset = 0; ; offset += PAGE) {
         const rows = await request('GET', { ...query, offset: String(offset) });
-        out.push(...rows.map((r) => r.data as RecordOf<K>));
+        out.push(...rows.map((r) => withDefaults(r.data as RecordOf<K>)));
         if (rows.length < PAGE) return out;
       }
     },

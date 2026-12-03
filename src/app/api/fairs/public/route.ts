@@ -1,7 +1,8 @@
 import { NextRequest } from 'next/server';
 import { takingApplications } from '@/lib/fairs/rules';
+import { joinQueue, leaveQueue, reportSchool, sendMessage, teacherLive } from '@/lib/fairs/live';
 import {
-  apply, book, cancelBooking, claimPassPayment, onlineAvailable, publicFair, publicList, publicView, register, upiDetails,
+  apply, book, cancelBooking, claimPassPayment, onlineAvailable, publicFair, publicList, publicView, register, registrationOf, savePrefs, upiDetails,
 } from '@/lib/fairs/service';
 import { checkRateLimit } from '@/lib/rateLimit';
 import { ApiError, meOf, sendVerification, signUpForFair } from '@/lib/teacherAccounts/service';
@@ -13,7 +14,9 @@ import { json, OFF_MESSAGE, readBody, withFairs } from '../_shared';
  * The public fair pages.
  *   GET             fairs that are open
  *   GET  ?slug=…    one fair, with the signed-in teacher's own applications
- *   POST ?slug=…    { action: 'signup' | 'register' | 'apply' | 'book' | 'cancel' | 'claim_pass' }
+ *   GET  ?slug=…&part=live   fair day: open desks, the teacher's queues and messages
+ *   POST ?slug=…    { action: 'signup' | 'register' | 'prefs' | 'apply' | 'book' | 'cancel' | 'claim_pass'
+ *                    | 'queue' | 'leave_queue' | 'message' | 'report' }
  */
 function teachersOrOff() {
   const teachers = getTeacherStore();
@@ -23,11 +26,17 @@ function teachersOrOff() {
 
 export async function GET(req: NextRequest) {
   return withFairs(async (store) => {
-    const slug = new URL(req.url).searchParams.get('slug');
+    const params = new URL(req.url).searchParams;
+    const slug = params.get('slug');
     if (!slug) return json({ fairs: await publicList(store) });
     const fair = await publicFair(store, slug);
     const teachers = teachersOrOff();
     const teacher = await teacherFromRequest(req, teachers);
+    if (params.get('part') === 'live') {
+      if (!teacher) throw new ApiError(401, 'Sign in to your account to continue.');
+      await registrationOf(store, fair, teacher.id);
+      return json(await teacherLive(store, fair, teacher.id));
+    }
     return json({
       ...(await publicView(store, fair, teacher?.id ?? null)),
       account: teacher ? await meOf(teachers, teacher) : null,
@@ -64,6 +73,11 @@ export async function POST(req: NextRequest) {
     else if (body.action === 'book') await book(store, fair, teacher.id, body.booth_id, body.starts_at);
     else if (body.action === 'cancel') await cancelBooking(store, teacher.id, body.booking_id);
     else if (body.action === 'claim_pass') await claimPassPayment(store, fair, teacher.id, body.utr);
+    else if (body.action === 'prefs') await savePrefs(store, fair, teacher.id, body);
+    else if (body.action === 'queue') await joinQueue(store, fair, teacher.id, body.booth_id);
+    else if (body.action === 'leave_queue') await leaveQueue(store, teacher.id, body.booth_id);
+    else if (body.action === 'message') await sendMessage(store, fair, 'teacher', teacher.id, body.booth_id, null, body.text);
+    else if (body.action === 'report') await reportSchool(store, fair, teacher.id, body.booth_id, body.reason);
     else throw new ApiError(400, 'Unknown action.');
     return json({ ok: true });
   });

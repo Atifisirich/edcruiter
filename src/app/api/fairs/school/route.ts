@@ -5,16 +5,22 @@ import { isPublic, sellingBooths } from '@/lib/fairs/rules';
 import {
   chooseTicket, claimBoothPayment, decideApplicant, fairById, listFairs, onlineAvailable, saveBooth, schoolView, upiDetails,
 } from '@/lib/fairs/service';
+import { inviteTeacher, searchTeachers } from '@/lib/fairs/invites';
+import { callNext, finishQueueEntry, reportTeacher, schoolLive, sendMessage, setDesk } from '@/lib/fairs/live';
 import { HIRING_TEAM } from '@/lib/permissions';
 import { getTeacherStore } from '@/lib/teacherAccounts/store';
 import { ApiError } from '@/lib/teacherAccounts/service';
-import { json, readBody, withFairs } from '../_shared';
+import { appUrlOf, json, readBody, withFairs } from '../_shared';
 
 /**
  * A school's side of the fairs. A suspended school gets nothing; a school with
  * no hiring plan may still take a booth.
  *   GET   ?school_id=…[&id=…]   the fairs, or one with its booth and applicants
- *   POST  ?school_id=…          { id, action: 'ticket', package_id } | { id, action: 'claim', utr }  (school admin)
+ *   GET   …&id=…&part=live      the fair-day desk: queue and conversations
+ *   GET   …&id=…&part=teachers&subject=&location=&grade=   registered teachers open to invitations
+ *   POST  ?school_id=…          { id, action: 'ticket', package_id, addons, coupon } | { id, action: 'claim', utr }  (school admin)
+ *                               { id, action: 'desk', open } | 'call_next' { room } | 'finish' { entry_id } | 'message' { teacher_id, text }
+ *                               | 'report' { application_id, reason } | 'invite' { registration_id, vacancy_id, message }  (hiring team)
  *   PUT   ?school_id=…          { id, …booth page }
  *   PATCH ?school_id=…          { application_id, decision?, note? }
  */
@@ -29,7 +35,19 @@ async function school(req: NextRequest, anyOf = HIRING_TEAM) {
 export async function GET(req: NextRequest) {
   return withFairs(async (store) => {
     const ctx = await school(req);
-    const id = new URL(req.url).searchParams.get('id');
+    const params = new URL(req.url).searchParams;
+    const id = params.get('id');
+    const teachers = getTeacherStore();
+    if (id && params.get('part') === 'live') {
+      if (!teachers) throw new ApiError(503, 'Teacher accounts are switched off.');
+      return json(await schoolLive(store, teachers, await fairById(store, id), ctx.schoolId));
+    }
+    if (id && params.get('part') === 'teachers') {
+      if (!teachers) throw new ApiError(503, 'Teacher accounts are switched off.');
+      return json(await searchTeachers(store, teachers, await fairById(store, id), ctx.schoolId, {
+        subject: params.get('subject'), location: params.get('location'), grade: params.get('grade'),
+      }));
+    }
     if (id) {
       const fair = await fairById(store, id);
       const view = await schoolView(store, getTeacherStore(), fair, ctx.schoolId);
@@ -49,14 +67,31 @@ export async function GET(req: NextRequest) {
   });
 }
 
+const TEAM_ACTIONS = ['desk', 'call_next', 'finish', 'message', 'report', 'invite'];
+
 export async function POST(req: NextRequest) {
   return withFairs(async (store) => {
-    const ctx = await school(req, ['SCHOOL_ADMIN']);
     const body = await readBody(req);
+    if (TEAM_ACTIONS.includes(String(body.action))) {
+      const ctx = await school(req);
+      const fair = await fairById(store, body.id);
+      const teachers = getTeacherStore();
+      if (body.action === 'desk') await setDesk(store, fair, ctx.schoolId, body.open === true);
+      else if (body.action === 'call_next') return json({ called: await callNext(store, fair, ctx.schoolId, body.room) });
+      else if (body.action === 'finish') await finishQueueEntry(store, ctx.schoolId, body.entry_id);
+      else if (body.action === 'message') await sendMessage(store, fair, 'school', ctx.schoolId, `booth_${fair.slug}_${ctx.schoolId}`, body.teacher_id, body.text);
+      else if (body.action === 'report') await reportTeacher(store, fair, ctx.schoolId, body.application_id, body.reason);
+      else {
+        if (!teachers) throw new ApiError(503, 'Teacher accounts are switched off.');
+        await inviteTeacher(store, teachers, fair, ctx.schoolId, body.registration_id, body.vacancy_id, body.message, appUrlOf(req));
+      }
+      return json({ ok: true });
+    }
+    const ctx = await school(req, ['SCHOOL_ADMIN']);
     const fair = await fairById(store, body.id);
     const booth = body.action === 'claim'
       ? await claimBoothPayment(store, fair, ctx.schoolId, body.utr)
-      : await chooseTicket(store, fair, ctx.schoolId, body.package_id);
+      : await chooseTicket(store, fair, ctx.schoolId, body.package_id, new Date(), body.addons, body.coupon);
     auditAsStaff(ctx, ctx.schoolId, {
       action: body.action === 'claim' ? 'FAIR_PAYMENT_SENT' : 'FAIR_BOOTH_CHOSEN',
       resource: `Hiring fair: ${fair.name}`,

@@ -11,7 +11,10 @@ export const metadata: Metadata = {
 export default function RefundsPage() {
   return (
     <LegalDocument title="Refunds and Cancellation" updated="1 December 2026">
-      <p>This policy covers payments that schools make to Edcruiter for its software and AI calling.</p>
+      <p>
+        This policy covers payments that schools make to Edcruiter for its software and AI calling. Hiring fair booths and the
+        teacher career pass have their own rules in the <Link href="/fairs/terms">hiring fair terms</Link>.
+      </p>
 
       <h2>1. How you receive what you pay for</h2>
       <p>

@@ -21,7 +21,47 @@ export interface FairPackage {
   /** Interviews the school can hold at the same time. */
   rooms: number;
   featured: boolean;
+  /** Registered teachers the school may invite to apply. 0 means the school cannot search teachers. */
+  invites: number;
+  /** Live talks the school may hold during the fair. */
+  talks: number;
   includes: string;
+}
+
+/** Something extra a school can buy with its booth. Each one adds `amount` of `adds`. */
+export type AddonKind = 'room' | 'vacancies' | 'invites' | 'featured_vacancy';
+
+export interface FairAddon {
+  id: string;
+  name: string;
+  /** Before GST, for one. */
+  price_inr: number;
+  adds: AddonKind;
+  amount: number;
+  max_qty: number;
+}
+
+export interface ChosenAddon extends FairAddon {
+  qty: number;
+}
+
+/** A talk at the fair: a school's, or one the owner sets up. The link is shown only to registered teachers. */
+export interface Talk {
+  id: string;
+  title: string;
+  starts_at: string;
+  minutes: number;
+  link: string;
+}
+
+export interface Sponsor {
+  id: string;
+  name: string;
+  tier: string;
+  link: string;
+  logo_url: string;
+  /** What they paid, before GST. Counted in the fair's money. */
+  amount_inr: number;
 }
 
 export interface Fair {
@@ -43,6 +83,19 @@ export interface Fair {
   /** An optional extra for teachers. 0 means it is not offered. GST included. */
   pass_price_inr: number;
   pass_includes: string;
+  /** A recorded masterclass, shown only to teachers with the pass. */
+  pass_masterclass_url: string;
+  /** Booths chosen up to and including this day (India time) get the early-bird discount. Empty: none. */
+  early_bird_until: string;
+  early_bird_percent: number;
+  addons: FairAddon[];
+  sponsors: Sponsor[];
+  /** Talks the owner runs, such as a welcome or a sponsor's session. */
+  talks: Talk[];
+  /** A paid booth with fewer teachers applying than this is owed a discount next time. 0: no promise. */
+  guarantee_min: number;
+  /** Send WhatsApp interview reminders. Needs the fair_interview_reminder template approved by Meta. */
+  whatsapp_reminders: boolean;
   apply_days_after: number;
   school_access_days_after: number;
   ad_spend_inr: number;
@@ -58,6 +111,8 @@ export interface Vacancy {
   salary_min: number | null;
   salary_max: number | null;
   openings: number;
+  /** Shown first, with a mark. Limited by the featured vacancies the school bought. */
+  featured?: boolean;
 }
 
 export interface InterviewWindow {
@@ -76,6 +131,12 @@ export interface Booth {
   school_id: string;
   /** The package as it was when chosen, so later price changes do not touch it. */
   package: FairPackage;
+  addons: ChosenAddon[];
+  /** Package and add-ons before any discount, before GST. */
+  list_price_inr: number;
+  discount_inr: number;
+  coupon_code: string;
+  /** After discounts, before GST. */
   price_inr: number;
   gst_inr: number;
   total_inr: number;
@@ -92,6 +153,9 @@ export interface Booth {
   room_links: string[];
   vacancies: Vacancy[];
   windows: InterviewWindow[];
+  talks: Talk[];
+  /** The school is at its desk now and takes teachers from the queue. */
+  desk_open: boolean;
   created_at: string;
 }
 
@@ -107,6 +171,12 @@ export interface Registration {
   pass: PayState;
   pass_amount_inr: number;
   pass_ref: string;
+  /** Schools at this fair may find the profile (without name or contacts) and invite the teacher. */
+  open_to_invites: boolean;
+  /** Interview reminders on WhatsApp. */
+  whatsapp_ok: boolean;
+  /** Taken out of the fair by the owner after a report. */
+  blocked: boolean;
   created_at: string;
 }
 
@@ -136,6 +206,8 @@ export interface Booking {
   starts_at: string;
   minutes: number;
   room: number;
+  /** Reminders already sent: 'day' (the day before) and 'soon' (two hours before). */
+  reminded?: string[];
 }
 
 export interface FairOrder {
@@ -154,7 +226,129 @@ export interface FairOrder {
   extra_payment_ids: string[];
 }
 
-export type FairRecord = Fair | Booth | Registration | FairApplication | Booking | FairOrder;
+/** A discount code. fair_id 'all' works at any fair. school_id, when set, limits it to that school. */
+export interface Coupon {
+  kind: 'coupon';
+  /** The code, upper case. */
+  id: string;
+  fair_id: string;
+  school_id?: string;
+  percent_off: number;
+  amount_off_inr: number;
+  max_uses: number;
+  /** Last day it works, India time. Empty: no end. */
+  until: string;
+  note: string;
+  created_at: string;
+}
+
+/** A school asking a registered teacher to apply. */
+export interface Invite {
+  kind: 'invite';
+  id: string;
+  fair_id: string;
+  booth_id: string;
+  school_id: string;
+  teacher_id: string;
+  vacancy_id: string;
+  vacancy_title: string;
+  message: string;
+  created_at: string;
+}
+
+/** A teacher waiting at a school's desk on fair day. */
+export interface QueueEntry {
+  kind: 'queue';
+  id: string;
+  fair_id: string;
+  booth_id: string;
+  school_id: string;
+  teacher_id: string;
+  status: 'waiting' | 'called' | 'done' | 'left';
+  joined_at: string;
+  called_at: string | null;
+  room: number;
+}
+
+export interface ChatMessage {
+  kind: 'message';
+  id: string;
+  fair_id: string;
+  booth_id: string;
+  school_id: string;
+  teacher_id: string;
+  from: 'school' | 'teacher';
+  text: string;
+  at: string;
+}
+
+export interface Report {
+  kind: 'report';
+  id: string;
+  fair_id: string;
+  school_id: string;
+  teacher_id: string;
+  /** Who complained: a teacher about a school, or a school about a teacher. */
+  by: 'school' | 'teacher';
+  reason: string;
+  status: 'open' | 'closed';
+  at: string;
+}
+
+export interface PracticeRound {
+  at: string;
+  questions: string[];
+  answers: string[];
+  feedback: { question: string; score: number; comment: string }[];
+  summary: string;
+}
+
+export interface TestAttempt {
+  started_at: string;
+  finished_at: string | null;
+  subject: string;
+  answers: number[];
+  score: number | null;
+}
+
+export interface CvFeedback {
+  at: string;
+  strengths: string[];
+  fixes: string[];
+  summary: string;
+}
+
+/** What a teacher with the career pass has done with it. */
+export interface Career {
+  kind: 'career';
+  id: string;
+  fair_id: string;
+  teacher_id: string;
+  /** Questions handed out and not yet answered. */
+  practice_open: string[];
+  practice: PracticeRound[];
+  tests: TestAttempt[];
+  cv: CvFeedback[];
+}
+
+export interface QuizQuestion {
+  q: string;
+  options: string[];
+  answer: number;
+}
+
+/** One subject test for a fair, the same for every teacher of that subject. */
+export interface Quiz {
+  kind: 'quiz';
+  id: string;
+  fair_id: string;
+  subject: string;
+  questions: QuizQuestion[];
+}
+
+export type FairRecord =
+  | Fair | Booth | Registration | FairApplication | Booking | FairOrder
+  | Coupon | Invite | QueueEntry | ChatMessage | Report | Career | Quiz;
 export type RecordKind = FairRecord['kind'];
 export type RecordOf<K extends RecordKind> = Extract<FairRecord, { kind: K }>;
 

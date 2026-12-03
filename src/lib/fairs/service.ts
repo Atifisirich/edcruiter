@@ -10,9 +10,10 @@ import { captureRazorpayPayment, createRazorpayOrder, fetchRazorpayPayment, razo
 import { ApiError } from '../teacherAccounts/service';
 import type { Teacher, TeacherProfile, TeacherStore } from '../teacherAccounts/types';
 import {
-  cleanBooth, cleanFair, contactsVisible, FAIR_CONSENT_VERSION, isPublic, overlaps, sellingBooths, slotTimes, slugOf, takingApplications, text,
+  addDays, boothLimits, chooseAddons, cleanBooth, cleanFair, contactsVisible, couponCode, earlyBirdOn, FAIR_CONSENT_VERSION, indiaDay, isPublic,
+  liveNow, overlaps, priceBooth, sellingBooths, slotTimes, slugOf, takingApplications, text,
 } from './rules';
-import type { Booking, Booth, Decision, Fair, FairApplication, FairPackage, FairStore, Registration } from './types';
+import type { Booking, Booth, Coupon, Decision, Fair, FairApplication, FairPackage, FairStore, Registration } from './types';
 
 const bad = (message: string) => new ApiError(400, message);
 const missing = (what: string) => new ApiError(404, `${what} not found.`);
@@ -67,13 +68,21 @@ export async function updateFair(store: FairStore, id: unknown, raw: Record<stri
   return (await store.update('fair', current.id, cleaned.value))!;
 }
 
-export type BoothAction = 'confirm' | 'reject' | 'hide' | 'show';
+export type BoothAction = 'confirm' | 'reject' | 'hide' | 'show' | 'addon';
 
-export async function decideBooth(store: FairStore, fair: Fair, boothId: unknown, action: unknown, note: unknown, now: Date = new Date()): Promise<Booth> {
+export async function decideBooth(
+  store: FairStore, fair: Fair, boothId: unknown, action: unknown, note: unknown, now: Date = new Date(), addonId?: unknown,
+): Promise<Booth> {
   const booth = typeof boothId === 'string' ? await store.get('booth', boothId) : null;
   if (!booth || booth.fair_id !== fair.id) throw missing('Booth');
   let patch: Partial<Booth>;
-  if (action === 'confirm') patch = { payment: 'paid', paid_at: now.toISOString(), payment_note: '' };
+  if (action === 'addon') {
+    // An add-on the owner gives, for example one a school paid for separately.
+    const addon = fair.addons.find((a) => a.id === addonId);
+    if (!addon) throw bad('Choose an add-on.');
+    const has = booth.addons.find((a) => a.id === addon.id);
+    patch = { addons: has ? booth.addons.map((a) => (a.id === addon.id ? { ...a, qty: a.qty + 1 } : a)) : [...booth.addons, { ...addon, qty: 1 }] };
+  } else if (action === 'confirm') patch = { payment: 'paid', paid_at: now.toISOString(), payment_note: '' };
   else if (action === 'reject') {
     if (booth.payment !== 'claimed') throw bad('There is no payment waiting for this school.');
     patch = { payment: 'unpaid', payment_ref: '', payment_note: text(note, 200) || 'We could not find this payment.' };
@@ -92,6 +101,7 @@ function newBooth(fair: Fair, schoolId: string, pack: FairPackage, now: Date): B
   const school = db.getSchoolById(schoolId);
   return {
     kind: 'booth', id: `booth_${fair.slug}_${schoolId}`, fair_id: fair.id, school_id: schoolId, package: pack,
+    addons: [], list_price_inr: 0, discount_inr: 0, coupon_code: '', talks: [], desk_open: false,
     price_inr: 0, gst_inr: 0, total_inr: 0, payment: 'unpaid', payment_ref: '', payment_note: '', paid_at: null, hidden: false,
     headline: '', about: '', benefits: '', location: school?.branches?.[0]?.location ?? '', video_url: '',
     room_links: [], vacancies: [], windows: [], created_at: now.toISOString(),
@@ -109,7 +119,10 @@ export async function giveBooth(store: FairStore, fair: Fair, schoolId: unknown,
   const school = typeof schoolId === 'string' ? db.getSchoolById(schoolId) : undefined;
   if (!school) throw missing('School');
   const pack = packageOf(fair, packageId);
-  const free = { package: pack, price_inr: 0, gst_inr: 0, total_inr: 0, payment: 'paid' as const, paid_at: now.toISOString(), payment_note: 'Free booth' };
+  const free = {
+    package: pack, list_price_inr: pack.price_inr, discount_inr: pack.price_inr, coupon_code: '', price_inr: 0, gst_inr: 0, total_inr: 0,
+    payment: 'paid' as const, paid_at: now.toISOString(), payment_note: 'Free booth',
+  };
   const booth = { ...newBooth(fair, school.id, pack, now), ...free };
   if (await store.insert(booth)) return booth;
   const existing = (await store.get('booth', booth.id))!;
@@ -131,7 +144,12 @@ export async function ownerView(store: FairStore, teachers: TeacherStore | null,
   const boothMoney = money(paidBooths.reduce((sum, b) => sum + b.price_inr, 0));
   // The pass price includes GST.
   const passMoney = money(registrations.filter((r) => r.pass === 'paid').reduce((sum, r) => sum + r.pass_amount_inr, 0) / 1.18);
-  const profit = money(boothMoney + passMoney - fair.ad_spend_inr - fair.other_costs_inr);
+  const sponsorMoney = money(fair.sponsors.reduce((sum, x) => sum + x.amount_inr, 0));
+  const profit = money(boothMoney + passMoney + sponsorMoney - fair.ad_spend_inr - fair.other_costs_inr);
+  // The booth guarantee counts different teachers, not applications.
+  const teachersPerBooth: Record<string, Set<string>> = {};
+  for (const a of applications) (teachersPerBooth[a.booth_id] ??= new Set()).add(a.teacher_id);
+  const coupons = await store.list('coupon');
   const applicationsPerBooth = count(applications, (a) => a.booth_id);
   const bookingsPerBooth = count(bookings, (b) => b.booth_id);
 
@@ -148,6 +166,10 @@ export async function ownerView(store: FairStore, teachers: TeacherStore | null,
         id: b.id, school_id: b.school_id, school_name: db.getSchoolById(b.school_id)?.name ?? 'Unknown school', package_name: b.package.name,
         price_inr: b.price_inr, total_inr: b.total_inr, payment: b.payment, payment_ref: b.payment_ref, payment_note: b.payment_note,
         hidden: b.hidden, vacancies: b.vacancies.length, applications: applicationsPerBooth[b.id] ?? 0, bookings: bookingsPerBooth[b.id] ?? 0,
+        addons: b.addons.map((a) => `${a.qty} × ${a.name}`), coupon_code: b.coupon_code, discount_inr: b.discount_inr,
+        teachers: teachersPerBooth[b.id]?.size ?? 0,
+        below_guarantee: fair.guarantee_min > 0 && b.payment === 'paid' && (teachersPerBooth[b.id]?.size ?? 0) < fair.guarantee_min,
+        guarantee_coupon: coupons.find((c) => c.school_id === b.school_id && c.note === guaranteeNote(fair))?.id ?? null,
       }))
       .sort((a, b) => a.school_name.localeCompare(b.school_name)),
     pass_holders: passHolders,
@@ -160,11 +182,75 @@ export async function ownerView(store: FairStore, teachers: TeacherStore | null,
       interviews: bookings.length,
       booth_money_inr: boothMoney,
       pass_money_inr: passMoney,
+      sponsor_money_inr: sponsorMoney,
+      fair_over: indiaDay(new Date()) > fair.ends_on,
       profit_inr: profit,
       cost_per_registration_inr: registrations.length ? money(fair.ad_spend_inr / registrations.length) : null,
       sources: count(registrations, (r) => r.source || 'direct'),
     },
   };
+}
+
+// ---------------------------------------------------------------- coupons
+
+export async function listCoupons(store: FairStore) {
+  const [coupons, booths] = await Promise.all([store.list('coupon'), store.list('booth')]);
+  return coupons
+    .map((c) => ({ ...c, used: booths.filter((b) => b.coupon_code === c.id).length, school_name: c.school_id ? db.getSchoolById(c.school_id)?.name ?? '' : '' }))
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+}
+
+export async function saveCoupon(store: FairStore, raw: Record<string, unknown>, now: Date = new Date()): Promise<Coupon> {
+  const id = couponCode(raw.code);
+  if (id.length < 3) throw bad('A code needs at least 3 letters or numbers.');
+  const percent = Math.round(Number(raw.percent_off) || 0);
+  const amount = Math.round(Number(raw.amount_off_inr) || 0);
+  if (percent < 0 || percent > 100 || amount < 0) throw bad('Check the discount.');
+  if (!percent && !amount) throw bad('Give a percent or an amount off.');
+  const until = text(raw.until, 10);
+  if (until && !/^\d{4}-\d{2}-\d{2}$/.test(until)) throw bad('Check the last day.');
+  const fairId = text(raw.fair_id, 80) || 'all';
+  if (fairId !== 'all' && !(await store.get('fair', fairId))) throw missing('Fair');
+  const schoolId = text(raw.school_id, 80);
+  if (schoolId && !db.getSchoolById(schoolId)) throw missing('School');
+  const coupon: Coupon = {
+    kind: 'coupon', id, fair_id: fairId, ...(schoolId ? { school_id: schoolId } : {}), percent_off: percent, amount_off_inr: amount,
+    max_uses: Math.max(1, Math.min(10_000, Math.round(Number(raw.max_uses) || 1))), until, note: text(raw.note, 120), created_at: now.toISOString(),
+  };
+  if (await store.insert(coupon)) return coupon;
+  const { kind: _k, id: _i, created_at: _c, ...patch } = coupon;
+  void _k; void _i; void _c;
+  return (await store.update('coupon', id, { school_id: undefined, ...patch }))!;
+}
+
+export async function deleteCoupon(store: FairStore, code: unknown): Promise<void> {
+  const id = couponCode(code);
+  if ((await store.list('booth')).some((b) => b.coupon_code === id && b.payment !== 'unpaid')) throw bad('A school has paid with this code. Set its uses to what is used instead.');
+  await store.remove(id);
+}
+
+const guaranteeNote = (fair: Fair) => `Booth guarantee: ${fair.name}`;
+
+/** Half off the school's next booth, when this fair brought it fewer teachers than promised. */
+export async function giveGuaranteeCoupon(store: FairStore, fair: Fair, boothId: unknown, now: Date = new Date()): Promise<Coupon> {
+  const booth = typeof boothId === 'string' ? await store.get('booth', boothId) : null;
+  if (!booth || booth.fair_id !== fair.id) throw missing('Booth');
+  const existing = (await store.list('coupon')).find((c) => c.school_id === booth.school_id && c.note === guaranteeNote(fair));
+  if (existing) return existing;
+  const school = db.getSchoolById(booth.school_id);
+  const code = `HALF-${(school?.code || booth.school_id).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10)}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  return saveCoupon(store, { code, percent_off: 50, max_uses: 1, school_id: booth.school_id, fair_id: 'all', until: addDays(indiaDay(now), 365), note: guaranteeNote(fair) }, now);
+}
+
+async function couponFor(store: FairStore, fair: Fair, schoolId: string, raw: unknown, boothId: string, now: Date): Promise<Coupon | null> {
+  const code = couponCode(raw);
+  if (!code) return null;
+  const coupon = await store.get('coupon', code);
+  if (!coupon || (coupon.fair_id !== 'all' && coupon.fair_id !== fair.id) || (coupon.school_id && coupon.school_id !== schoolId)) throw bad('That code is not valid.');
+  if (coupon.until && indiaDay(now) > coupon.until) throw bad('That code has expired.');
+  const used = (await store.list('booth')).filter((b) => b.coupon_code === code && b.id !== boothId).length;
+  if (used >= coupon.max_uses) throw bad('That code has been used up.');
+  return coupon;
 }
 
 // ---------------------------------------------------------------- a school
@@ -173,15 +259,22 @@ async function boothOfSchool(store: FairStore, fair: Fair, schoolId: string): Pr
   return store.get('booth', `booth_${fair.slug}_${schoolId}`);
 }
 
-/** Chooses (or changes, while unpaid) the school's booth package. */
-export async function chooseTicket(store: FairStore, fair: Fair, schoolId: string, packageId: unknown, now: Date = new Date()): Promise<Booth> {
+/** Chooses (or changes, while unpaid) the school's booth package, add-ons and discount code. */
+export async function chooseTicket(
+  store: FairStore, fair: Fair, schoolId: string, packageId: unknown, now: Date = new Date(), addonsRaw: unknown = {}, codeRaw: unknown = '',
+): Promise<Booth> {
   if (!sellingBooths(fair, now)) throw bad('Booths for this fair are not on sale.');
   const pack = packageOf(fair, packageId);
+  const addons = chooseAddons(fair, addonsRaw);
+  if (!addons.ok) throw bad(addons.error);
   const existing = await boothOfSchool(store, fair, schoolId);
   if (existing && existing.payment !== 'unpaid') throw bad('You have already paid or sent a payment for this fair. Contact Edcruiter to change it.');
-  const price = gstSplit(pack.price_inr, platformBilling().gst);
+  const coupon = await couponFor(store, fair, schoolId, codeRaw, `booth_${fair.slug}_${schoolId}`, now);
+  const priced = priceBooth(fair, pack, addons.value, coupon, now);
+  const price = gstSplit(priced.price_inr, platformBilling().gst);
   const patch: Partial<Booth> = {
-    package: pack, price_inr: price.subtotal_inr, gst_inr: price.gst_inr, total_inr: price.total_inr,
+    package: pack, addons: addons.value, list_price_inr: priced.list_inr, discount_inr: priced.early_bird_inr + priced.coupon_inr,
+    coupon_code: coupon?.id ?? '', price_inr: price.subtotal_inr, gst_inr: price.gst_inr, total_inr: price.total_inr,
     ...(price.total_inr === 0 ? { payment: 'paid' as const, paid_at: now.toISOString() } : {}),
   };
   if (existing) return (await store.update('booth', existing.id, patch))!;
@@ -201,7 +294,7 @@ export async function claimBoothPayment(store: FairStore, fair: Fair, schoolId: 
 export async function saveBooth(store: FairStore, fair: Fair, schoolId: string, raw: Record<string, unknown>): Promise<Booth> {
   const booth = await boothOfSchool(store, fair, schoolId);
   if (!booth) throw bad('Choose a booth package first.');
-  const cleaned = cleanBooth(raw, fair, booth.package);
+  const cleaned = cleanBooth(raw, fair, boothLimits(booth.package, booth.addons));
   if (!cleaned.ok) throw bad(cleaned.error);
   const bookings = (await store.list('booking', { fair_id: fair.id, school_id: schoolId })).filter((b) => b.booth_id === booth.id);
   if (bookings.length) {
@@ -220,6 +313,7 @@ export async function schoolView(store: FairStore, teachers: TeacherStore | null
     const mine = { fair_id: fair.id, school_id: schoolId };
     const [applications, bookings] = await Promise.all([store.list('application', mine), store.list('booking', mine)]);
     const showContacts = contactsVisible(fair, now);
+    const badges = await testBadges(store, fair);
     const people = new Map<string, { teacher: Teacher | null; profile: TeacherProfile | null }>();
     for (const a of applications.sort((x, y) => x.created_at.localeCompare(y.created_at))) {
       if (!people.has(a.teacher_id)) {
@@ -238,10 +332,15 @@ export async function schoolView(store: FairStore, teachers: TeacherStore | null
           expected_salary_monthly: profile.expected_salary_monthly, notice_period: profile.notice_period, about: profile.about,
         },
         interviews: bookings.filter((b) => b.teacher_id === a.teacher_id).map((b) => ({ starts_at: b.starts_at, room_link: booth.room_links[b.room] ?? '' })),
+        badge: badges.get(a.teacher_id) ?? null,
       });
     }
   }
-  return { fair, booth, applicants, selling: sellingBooths(fair, now), contacts_visible: contactsVisible(fair, now) };
+  return {
+    fair, booth, applicants, selling: sellingBooths(fair, now), contacts_visible: contactsVisible(fair, now),
+    limits: booth ? boothLimits(booth.package, booth.addons) : null, early_bird: earlyBirdOn(fair, now), live: liveNow(fair, now),
+    invites_used: booth ? (await store.list('invite', { fair_id: fair.id, school_id: schoolId })).length : 0,
+  };
 }
 
 const DECISIONS: Decision[] = ['new', 'shortlisted', 'maybe', 'not_selected'];
@@ -296,13 +395,22 @@ export async function publicView(store: FairStore, fair: Fair, teacherId: string
   for (const b of bookings) taken.set(`${b.booth_id} ${b.starts_at}`, (taken.get(`${b.booth_id} ${b.starts_at}`) ?? 0) + 1);
 
   let me = null;
+  let registration: Registration | null = null;
   if (teacherId) {
-    const registration = await store.get('registration', `reg_${fair.slug}_${teacherId}`);
-    const applications = registration ? await store.list('application', { fair_id: fair.id, teacher_id: teacherId }) : [];
+    registration = await store.get('registration', `reg_${fair.slug}_${teacherId}`);
+    const [applications, invites] = registration
+      ? await Promise.all([store.list('application', { fair_id: fair.id, teacher_id: teacherId }), store.list('invite', { fair_id: fair.id, teacher_id: teacherId })])
+      : [[], []];
     me = {
       registered: !!registration,
+      blocked: !!registration?.blocked,
+      open_to_invites: !!registration?.open_to_invites,
+      whatsapp_ok: !!registration?.whatsapp_ok,
       pass: registration?.pass ?? 'unpaid',
       applications: applications.map((a) => ({ booth_id: a.booth_id, vacancy_id: a.vacancy_id })),
+      invites: invites
+        .filter((i) => booths.some((b) => b.id === i.booth_id))
+        .map((i) => ({ booth_id: i.booth_id, vacancy_id: i.vacancy_id, vacancy_title: i.vacancy_title, message: i.message, school_name: db.getSchoolById(i.school_id)?.name ?? '' })),
       interviews: bookings
         .filter((b) => b.teacher_id === teacherId)
         .map((b) => {
@@ -316,16 +424,28 @@ export async function publicView(store: FairStore, fair: Fair, teacherId: string
     };
   }
 
+  // Talk links only for teachers who registered.
+  const showLinks = !!registration && !registration.blocked;
+  const talks = [
+    ...fair.talks.map((t) => ({ ...t, by: 'Edcruiter' })),
+    ...booths.flatMap((b) => b.talks.map((t) => ({ ...t, by: db.getSchoolById(b.school_id)?.name ?? '' }))),
+  ]
+    .sort((a, b) => a.starts_at.localeCompare(b.starts_at))
+    .map((t) => ({ id: t.id, title: t.title, starts_at: t.starts_at, minutes: t.minutes, by: t.by, link: showLinks ? t.link : '' }));
+
   return {
     fair: { ...publicSummary(fair), pass_price_inr: fair.pass_price_inr, pass_includes: fair.pass_includes },
     taking_applications: open,
+    live: liveNow(fair, now),
+    talks,
+    sponsors: fair.sponsors.map((x) => ({ id: x.id, name: x.name, tier: x.tier, link: x.link, logo_url: x.logo_url })),
     booths: booths
       .map((b) => ({
         id: b.id,
         school_name: db.getSchoolById(b.school_id)?.name ?? '',
         featured: b.package.featured,
         headline: b.headline, about: b.about, benefits: b.benefits, location: b.location, video_url: b.video_url,
-        vacancies: b.vacancies,
+        vacancies: [...b.vacancies].sort((x, y) => Number(!!y.featured) - Number(!!x.featured)),
         slots: open
           ? slotTimes(b.windows).filter((s) => Date.parse(s.starts_at) > now.getTime() && (taken.get(`${b.id} ${s.starts_at}`) ?? 0) < b.room_links.length)
           : [],
@@ -342,15 +462,39 @@ export async function register(store: FairStore, fair: Fair, teacherId: string, 
   await store.insert({
     kind: 'registration', id: `reg_${fair.slug}_${teacherId}`, fair_id: fair.id, teacher_id: teacherId,
     source: text(body.source, 60).replace(/[^\w .-]/g, ''), consent_at: now.toISOString(), consent_version: FAIR_CONSENT_VERSION,
-    pass: 'unpaid', pass_amount_inr: 0, pass_ref: '', created_at: now.toISOString(),
+    pass: 'unpaid', pass_amount_inr: 0, pass_ref: '', open_to_invites: body.open_to_invites === true, whatsapp_ok: body.whatsapp_ok === true,
+    blocked: false, created_at: now.toISOString(),
   });
 }
 
-async function registrationOf(store: FairStore, fair: Fair, teacherId: string): Promise<Registration> {
+export async function registrationOf(store: FairStore, fair: Fair, teacherId: string): Promise<Registration> {
   const reg = await store.get('registration', `reg_${fair.slug}_${teacherId}`);
   if (!reg) throw bad('Register for the fair first.');
+  if (reg.blocked) throw new ApiError(403, 'Your place at this fair was removed. Contact Edcruiter if you think this is a mistake.');
   return reg;
 }
+
+/** The teacher's choices about being found by schools and getting WhatsApp reminders. */
+export async function savePrefs(store: FairStore, fair: Fair, teacherId: string, body: Record<string, unknown>): Promise<void> {
+  const reg = await registrationOf(store, fair, teacherId);
+  const patch: Partial<Registration> = {};
+  if (typeof body.open_to_invites === 'boolean') patch.open_to_invites = body.open_to_invites;
+  if (typeof body.whatsapp_ok === 'boolean') patch.whatsapp_ok = body.whatsapp_ok;
+  await store.update('registration', reg.id, patch);
+}
+
+/** "Maths test 80%" for each teacher who passed a subject test at this fair. */
+export async function testBadges(store: FairStore, fair: Fair): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (const c of await store.list('career', { fair_id: fair.id })) {
+    const best = c.tests.filter((t) => t.score !== null && t.score >= PASS_MARK).sort((a, b) => (b.score ?? 0) - (a.score ?? 0))[0];
+    if (best) out.set(c.teacher_id, `${best.subject} test ${best.score}%`);
+  }
+  return out;
+}
+
+/** A subject test score at or above this earns the badge. */
+export const PASS_MARK = 70;
 
 export async function apply(
   store: FairStore, teachers: TeacherStore, fair: Fair, teacherId: string, boothId: unknown, vacancyId: unknown, now: Date = new Date(),
@@ -404,7 +548,7 @@ export async function claimPassPayment(store: FairStore, fair: Fair, teacherId: 
 
 /** When a teacher deletes their account, everything they did at fairs goes too. */
 export async function removeTeacher(store: FairStore, teacherId: string): Promise<void> {
-  for (const kind of ['booking', 'application', 'registration'] as const) {
+  for (const kind of ['booking', 'application', 'registration', 'invite', 'queue', 'message', 'career', 'report'] as const) {
     for (const record of await store.list(kind, { teacher_id: teacherId })) await store.remove(record.id);
   }
 }

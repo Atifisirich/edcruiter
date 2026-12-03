@@ -31,7 +31,8 @@ export type TemplateName =
   | 'round_scheduled'
   | 'interview_reminder'
   | 'offer_released'
-  | 'application_outcome';
+  | 'application_outcome'
+  | 'fair_interview_reminder';
 
 export const TEMPLATE_CATALOG: Record<TemplateName, { bodyParams: number; hasUrlButton: boolean; category: 'UTILITY' }> = {
   // {{1}} name, {{2}} school, {{3}} subject, {{4}} application ID (the invite
@@ -47,6 +48,9 @@ export const TEMPLATE_CATALOG: Record<TemplateName, { bodyParams: number; hasUrl
   offer_released: { bodyParams: 4, hasUrlButton: true, category: 'UTILITY' },
   // {{1}} name, {{2}} school, {{3}} subject. No button: nothing left to open.
   application_outcome: { bodyParams: 3, hasUrlButton: false, category: 'UTILITY' },
+  // Hiring fairs, sent from the platform number. {{1}} name, {{2}} school, {{3}} when.
+  // The button opens https://<site>/fairs/{{1}}, where {{1}} is the fair's web name.
+  fair_interview_reminder: { bodyParams: 3, hasUrlButton: true, category: 'UTILITY' },
 };
 
 export class WhatsAppConfigError extends Error {}
@@ -228,6 +232,35 @@ export async function sendTemplateMessage(params: {
   return result.ok
     ? { ok: true, waMessageId: result.waMessageId }
     : { ok: false, reason: 'graph_error', detail: result.title };
+}
+
+/**
+ * Sends a template from the platform's own number, for messages that belong to
+ * no school (hiring fairs). The caller checks the person agreed to WhatsApp.
+ */
+export async function sendPlatformTemplate(params: {
+  toRaw: string;
+  template: TemplateName;
+  bodyParams: string[];
+  buttonParam?: string;
+}): Promise<SendOutcome> {
+  const to = toWhatsAppE164(params.toRaw);
+  if (!to) return { ok: false, reason: 'graph_error', detail: 'Invalid phone number.' };
+  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  const token = process.env.WHATSAPP_TOKEN;
+  if (!phoneNumberId || !token) return { ok: false, reason: 'graph_error', detail: 'The platform WhatsApp number is not configured.' };
+  const spec = TEMPLATE_CATALOG[params.template];
+  if (params.bodyParams.length !== spec.bodyParams) {
+    return { ok: false, reason: 'graph_error', detail: `${params.template} expects ${spec.bodyParams} body parameters.` };
+  }
+  const components: Record<string, unknown>[] = [{ type: 'body', parameters: params.bodyParams.map((text) => ({ type: 'text', text })) }];
+  if (spec.hasUrlButton && params.buttonParam) {
+    components.push({ type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: params.buttonParam }] });
+  }
+  const result = await callGraph({ phoneNumberId, token }, {
+    messaging_product: 'whatsapp', to, type: 'template', template: { name: params.template, language: { code: 'en' }, components },
+  });
+  return result.ok ? { ok: true, waMessageId: result.waMessageId } : { ok: false, reason: 'graph_error', detail: result.title };
 }
 
 /** Sends free-form text — only valid while `db.isWindowOpen` is true for this candidate. */
