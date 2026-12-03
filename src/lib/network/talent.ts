@@ -12,6 +12,7 @@ import { emailIsConfigured, sendEmail } from '../emailClient';
 import { escapeHtml } from '../fairs/invites';
 import { ApiError } from '../teacherAccounts/service';
 import type { TeacherStore } from '../teacherAccounts/types';
+import { notify } from './notifications';
 import type { PageStore } from './store';
 import type { NetworkStore, SchoolQuota, TalentInvite } from './types';
 
@@ -128,6 +129,7 @@ export async function inviteTalent(
     created_at: now.toISOString(),
   };
   if (!(await net.insert(invite))) throw new ApiError(400, 'You have already invited this teacher this month.');
+  await notify(net, teacher.id, 'school_invite', `${school.name} invites you ${vacancy ? `to apply for ${vacancy.title}` : 'to look at their open jobs'}.`, vacancy ? `/jobs/${vacancy.id}` : `/schools/${schoolId}`, now);
 
   if (teacher.email && emailIsConfigured()) {
     const base = appUrl.replace(/\/+$/, '');

@@ -6,6 +6,7 @@
  */
 import { NextRequest } from 'next/server';
 import { endorse, peopleSay, recommend, report } from '@/lib/network/community';
+import { connectionCount, connectionState } from '@/lib/network/connections';
 import { getStaffContext } from '@/lib/auth';
 import { teacherFromRequest } from '@/lib/teacherAccounts/session';
 import { ApiError } from '@/lib/teacherAccounts/service';
@@ -22,6 +23,9 @@ export async function GET(req: NextRequest) {
       ...(await peopleSay(net, teachers, pages, page.teacher_id, viewer?.id ?? null)),
       signed_in: !!viewer,
       own: viewer?.id === page.teacher_id,
+      connection: viewer ? await connectionState(net, viewer.id, page.teacher_id) : 'none',
+      connections: await connectionCount(net, page.teacher_id),
+      verified: !!viewer?.email_verified_at,
       skills: page.skills,
     });
   });

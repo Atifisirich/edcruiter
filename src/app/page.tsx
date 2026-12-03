@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import HeroProductCard from '@/components/home/HeroProductCard';
 import HeroWorkspaceCard from '@/components/home/HeroWorkspaceCard';
+import TeachersBand from '@/components/home/TeachersBand';
 import { HIRING_FLOW_STEPS } from '@/components/home/hiringFlowSteps';
 
 const fadeUp = {
@@ -286,6 +287,8 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      <TeachersBand />
 
       {/* ========================================================================= */}
       {/* 2. PROBLEM */}

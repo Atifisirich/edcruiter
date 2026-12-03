@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { NextRequest } from 'next/server';
 import { cache } from 'react';
-import { Briefcase, Building2, CheckCircle2, ExternalLink, IndianRupee, MapPin, Users } from 'lucide-react';
+import { Briefcase, Building2, CheckCircle2, ExternalLink, IndianRupee, MapPin, MessageSquare, Megaphone, Users } from 'lucide-react';
+import { schoolPosts } from '@/lib/network/community';
 import FollowButton from '@/components/network/FollowButton';
 import { getNetworkStore } from '@/lib/network/records';
 import { schoolView } from '@/lib/network/schools';
@@ -21,7 +22,7 @@ const load = cache(async (id: string) => {
   const jar = await cookies();
   const teacher = teachers ? await teacherFromRequest({ cookies: jar } as unknown as NextRequest, teachers) : null;
   const view = await schoolView(net, id, teacher?.id ?? null);
-  return view ? { view, signedIn: !!teacher } : null;
+  return view ? { view, signedIn: !!teacher, posts: await schoolPosts(net, id, 5) } : null;
 });
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
@@ -37,7 +38,7 @@ export default async function SchoolPage({ params }: Props) {
   const { id } = await params;
   const data = await load(id);
   if (!data) notFound();
-  const { view, signedIn } = data;
+  const { view, signedIn, posts } = data;
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8 sm:py-12 space-y-5">
@@ -61,7 +62,14 @@ export default async function SchoolPage({ params }: Props) {
             )}
           </div>
         </div>
-        <FollowButton schoolId={view.id} initial={!!view.following} signedIn={signedIn} />
+        <div className="flex flex-col gap-2">
+          <FollowButton schoolId={view.id} initial={!!view.following} signedIn={signedIn} />
+          {signedIn && (
+            <Link href={`/messages?school=${encodeURIComponent(view.id)}&name=${encodeURIComponent(view.name)}`} className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-800 text-sm font-bold hover:bg-slate-50">
+              <MessageSquare className="w-4 h-4" /> Message
+            </Link>
+          )}
+        </div>
       </header>
 
       {view.photos.length > 0 && (
@@ -90,6 +98,20 @@ export default async function SchoolPage({ params }: Props) {
           </ul>
         )}
       </Section>
+
+      {posts.length > 0 && (
+        <Section title="Updates" Icon={Megaphone}>
+          <ul className="space-y-4">
+            {posts.map((p) => (
+              <li key={p.id} className="border-l-2 border-indigo-200 pl-4">
+                <p className="text-slate-700 whitespace-pre-line break-words">{p.text}</p>
+                {p.link && <a href={p.link} target="_blank" rel="noopener noreferrer nofollow" className="text-sm text-indigo-700 font-semibold break-all">{p.link}</a>}
+                <p className="text-xs text-slate-400 mt-1">{new Date(p.created_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}</p>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
 
       {view.about && (
         <Section title="About the school" Icon={Building2}>

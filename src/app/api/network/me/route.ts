@@ -8,7 +8,7 @@
 import { NextRequest } from 'next/server';
 import { decideRecommendation, myGroups, myRecommendations } from '@/lib/network/community';
 import { passedCourses } from '@/lib/network/courses';
-import { alertPref, myFollows, saveAlertPref, setFollow } from '@/lib/network/schools';
+import { alertPref, myFollows, saveAlertPref, setFollow, whatsappAlertsOn } from '@/lib/network/schools';
 import { myInvites } from '@/lib/network/talent';
 import { ApiError } from '@/lib/teacherAccounts/service';
 import { json, limit, readBody, requireTeacher, withNetwork, type Stores } from '../_shared';
@@ -17,7 +17,7 @@ async function view({ net, teachers, pages }: Stores, teacherId: string) {
   const pref = await alertPref(net, teacherId);
   return {
     follows: await myFollows(net, teacherId),
-    alerts: { followed: pref.followed, subjects: pref.subjects, city: pref.city },
+    alerts: { followed: pref.followed, subjects: pref.subjects, city: pref.city, whatsapp: !!pref.whatsapp, whatsapp_available: whatsappAlertsOn() },
     invites: await myInvites(net, teacherId),
     recommendations: await myRecommendations(net, teachers, pages, teacherId),
     groups: await myGroups(net, teacherId),

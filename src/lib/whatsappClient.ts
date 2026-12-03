@@ -32,7 +32,8 @@ export type TemplateName =
   | 'interview_reminder'
   | 'offer_released'
   | 'application_outcome'
-  | 'fair_interview_reminder';
+  | 'fair_interview_reminder'
+  | 'job_alert';
 
 export const TEMPLATE_CATALOG: Record<TemplateName, { bodyParams: number; hasUrlButton: boolean; category: 'UTILITY' }> = {
   // {{1}} name, {{2}} school, {{3}} subject, {{4}} application ID (the invite
@@ -51,6 +52,10 @@ export const TEMPLATE_CATALOG: Record<TemplateName, { bodyParams: number; hasUrl
   // Hiring fairs, sent from the platform number. {{1}} name, {{2}} school, {{3}} when.
   // The button opens https://<site>/fairs/{{1}}, where {{1}} is the fair's web name.
   fair_interview_reminder: { bodyParams: 3, hasUrlButton: true, category: 'UTILITY' },
+  // Job alerts for teachers who asked for them, from the platform number.
+  // {{1}} name, {{2}} job title, {{3}} school, {{4}} city.
+  // The button opens https://<site>/jobs/{{1}}, where {{1}} is the job id.
+  job_alert: { bodyParams: 4, hasUrlButton: true, category: 'UTILITY' },
 };
 
 export class WhatsAppConfigError extends Error {}

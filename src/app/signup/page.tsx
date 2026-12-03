@@ -71,6 +71,10 @@ export default function SignUpPage() {
 
   return (
     <AuthShell title="Create your account" subtitle="For schools hiring teachers. It takes about a minute.">
+      <Link href="/teacher/account?join=1" className="block p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-sm text-emerald-900 font-semibold text-center hover:bg-emerald-100">
+        Are you a teacher? Make your free teacher profile here instead
+      </Link>
+
       <GoogleButton
         label="Sign up with Google"
         busy={googleBusy}

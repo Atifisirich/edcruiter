@@ -8,6 +8,7 @@ import { Briefcase, FileText, Loader2, LogOut } from 'lucide-react';
 import { Badge, buttonClass, Card, CardHeader, EmptyState, PageHeader, type Tone } from '@/components/admin/ui';
 import { errorText, teacherApi, type Application, type Claim, type Me } from './api';
 import NetworkCard from '@/components/network/NetworkCard';
+import TeacherNav from '@/components/network/TeacherNav';
 import PageEditor from './PageEditor';
 import ProfileForm from './ProfileForm';
 import { ErrorNote, OkNote, PasswordField } from './parts';
@@ -66,6 +67,7 @@ export default function SignedIn({ me, claim, onChanged }: { me: Me; claim: Clai
 
   return (
     <div className="space-y-5">
+      <div className="-mx-4 sm:-mx-6 -mt-8 sm:-mt-10"><TeacherNav /></div>
       <PageHeader
         title={`Hello, ${me.name}`}
         description={[me.email, me.phone].filter(Boolean).join(' · ')}

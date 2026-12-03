@@ -10,8 +10,10 @@
  * but not post, comment, endorse or recommend.
  */
 import { randomBytes } from 'crypto';
+import { db } from '../db';
 import { ApiError } from '../teacherAccounts/service';
 import type { Teacher, TeacherStore } from '../teacherAccounts/types';
+import { notify } from './notifications';
 import type { PageStore } from './store';
 import type { Comment, NetworkStore, Post, Recommendation, Report, ReportTarget } from './types';
 
@@ -84,6 +86,13 @@ export interface Author {
   handle: string | null;
   photo: string;
   headline: string;
+  /** Set when a school wrote it: links to the school page. */
+  school_id?: string;
+}
+
+function schoolAuthor(schoolId: string): Author {
+  const s = db.getSchoolById(schoolId);
+  return { name: s?.name ?? 'A school', handle: null, photo: s?.logo_url ?? '', headline: 'School', school_id: schoolId };
 }
 
 /** Looks people up once per request. */
@@ -106,8 +115,10 @@ export function authorCache(teachers: TeacherStore, pages: PageStore) {
   };
 }
 
-async function notBlocked(net: NetworkStore, teacherId: string) {
-  if (await net.get('block', `block_${teacherId}`)) throw new ApiError(403, 'Your account cannot post right now. Write to Edcruiter if you think this is a mistake.');
+/** Posting, commenting, endorsing and recommending need a confirmed email and no block. */
+async function mayContribute(net: NetworkStore, teacher: Teacher) {
+  if (!teacher.email_verified_at) throw new ApiError(403, 'Confirm your email first. Open the link we sent you, or send a new one from your account.');
+  if (await net.get('block', `block_${teacher.id}`)) throw new ApiError(403, 'Your account cannot post right now. Write to Edcruiter if you think this is a mistake.');
 }
 
 // ---------------------------------------------------------------- posts
@@ -125,7 +136,7 @@ function cleanLink(v: unknown): string {
 }
 
 export async function createPost(net: NetworkStore, teacher: Teacher, raw: Record<string, unknown>, now = new Date()): Promise<Post> {
-  await notBlocked(net, teacher.id);
+  await mayContribute(net, teacher);
   const text = para(raw.text, LIMITS.post);
   if (text.length < 2) throw bad('Write something first.');
   const group = typeof raw.group === 'string' && raw.group ? raw.group : '';
@@ -135,14 +146,44 @@ export async function createPost(net: NetworkStore, teacher: Teacher, raw: Recor
   return post;
 }
 
+/** A school's hiring team posts an update or a job to the feed. */
+export async function createSchoolPost(net: NetworkStore, schoolId: string, raw: Record<string, unknown>, now = new Date()): Promise<Post> {
+  const school = db.getSchoolById(schoolId);
+  if (!school || school.status === 'suspended') throw new ApiError(404, 'School not found.');
+  const text = para(raw.text, LIMITS.post);
+  if (text.length < 2) throw bad('Write something first.');
+  const recent = (await net.list('post', {}, 200)).filter((p) => p.school_id === schoolId && p.created_at > new Date(now.getTime() - 86_400_000).toISOString());
+  if (recent.length >= 5) throw bad('A school can post 5 times a day. Try again tomorrow.');
+  const post: Post = { kind: 'post', id: newId('post'), teacher_id: '', school_id: schoolId, ref_id: '', text, link: cleanLink(raw.link), hidden: false, created_at: now.toISOString() };
+  await net.insert(post);
+  return post;
+}
+
+/** A school's own posts, newest first. */
+export async function schoolPosts(net: NetworkStore, schoolId: string, limit = 20) {
+  return (await net.list('post', {}, 500)).filter((p) => p.school_id === schoolId && !p.hidden).slice(0, limit)
+    .map((p) => ({ id: p.id, text: p.text, link: p.link, created_at: p.created_at }));
+}
+
+export async function deleteSchoolPost(net: NetworkStore, schoolId: string, id: unknown) {
+  const post = typeof id === 'string' ? await net.get('post', id) : null;
+  if (!post || post.school_id !== schoolId) throw new ApiError(404, 'Post not found.');
+  for (const c of await net.list('comment', { ref_id: post.id })) await net.remove(c.id);
+  for (const r of await net.list('reaction', { ref_id: post.id })) await net.remove(r.id);
+  await net.remove(post.id);
+}
+
 export async function addComment(net: NetworkStore, teacher: Teacher, postId: unknown, textRaw: unknown, now = new Date()): Promise<Comment> {
-  await notBlocked(net, teacher.id);
+  await mayContribute(net, teacher);
   const post = typeof postId === 'string' ? await net.get('post', postId) : null;
   if (!post || post.hidden) throw new ApiError(404, 'Post not found.');
   const text = para(textRaw, LIMITS.comment);
   if (text.length < 1) throw bad('Write a comment first.');
   const comment: Comment = { kind: 'comment', id: newId('cmt'), teacher_id: teacher.id, ref_id: post.id, text, hidden: false, created_at: now.toISOString() };
   await net.insert(comment);
+  if (post.teacher_id && post.teacher_id !== teacher.id) {
+    await notify(net, post.teacher_id, 'comment', `${teacher.name} commented on your post: "${text.slice(0, 80)}"`, `/network?post=${post.id}`, now);
+  }
   return comment;
 }
 
@@ -188,7 +229,7 @@ export async function feed(
   const group = opts.group && GROUP_BY_ID.has(opts.group) ? opts.group : '';
   const all = await net.list('post', group ? { ref_id: group } : {}, 500);
   const blocked = new Set((await net.list('block')).map((b) => b.teacher_id));
-  const visible = all.filter((p) => !p.hidden && !blocked.has(p.teacher_id) && (!opts.before || p.created_at < opts.before));
+  const visible = all.filter((p) => !p.hidden && (p.school_id ? !!db.getSchoolById(p.school_id) : !blocked.has(p.teacher_id)) && (!opts.before || p.created_at < opts.before));
   const slice = visible.slice(0, PAGE_SIZE);
   const author = authorCache(teachers, pages);
   const posts: FeedPost[] = [];
@@ -197,8 +238,8 @@ export async function feed(
     posts.push({
       id: p.id,
       group: p.ref_id ? groupById(p.ref_id) : null,
-      author: await author(p.teacher_id),
-      mine: p.teacher_id === viewerId,
+      author: p.school_id ? schoolAuthor(p.school_id) : await author(p.teacher_id),
+      mine: !p.school_id && p.teacher_id === viewerId,
       text: p.text,
       link: p.link,
       created_at: p.created_at,
@@ -226,17 +267,20 @@ async function targetPage(pages: PageStore, net: NetworkStore, handle: unknown, 
 const skillKey = (s: string) => slug(s).slice(0, 40);
 
 export async function endorse(net: NetworkStore, pages: PageStore, from: Teacher, handle: unknown, skillRaw: unknown, on: boolean, now = new Date()) {
-  await notBlocked(net, from.id);
+  await mayContribute(net, from);
   const page = await targetPage(pages, net, handle, from);
   const skill = page.skills.find((s) => s.toLowerCase() === line(skillRaw, 60).toLowerCase());
   if (!skill) throw bad('That skill is not on their page.');
   const id = `end_${page.teacher_id}_${from.id}_${skillKey(skill)}`;
-  if (on) await net.insert({ kind: 'endorsement', id, teacher_id: page.teacher_id, ref_id: from.id, skill, created_at: now.toISOString() });
-  else await net.remove(id);
+  if (on) {
+    if (await net.insert({ kind: 'endorsement', id, teacher_id: page.teacher_id, ref_id: from.id, skill, created_at: now.toISOString() })) {
+      await notify(net, page.teacher_id, 'endorsement', `${from.name} endorsed you for ${skill}.`, `/t/${page.handle}`, now);
+    }
+  } else await net.remove(id);
 }
 
 export async function recommend(net: NetworkStore, pages: PageStore, from: Teacher, raw: Record<string, unknown>, now = new Date()): Promise<Recommendation> {
-  await notBlocked(net, from.id);
+  await mayContribute(net, from);
   const page = await targetPage(pages, net, raw.handle, from);
   const relationship = line(raw.relationship, 100);
   const text = para(raw.text, LIMITS.recommendation);
@@ -246,6 +290,7 @@ export async function recommend(net: NetworkStore, pages: PageStore, from: Teach
   if (existing) throw bad('You have already written them a recommendation.');
   const rec: Recommendation = { kind: 'recommendation', id: newId('rec'), teacher_id: page.teacher_id, ref_id: from.id, relationship, text, status: 'pending', created_at: now.toISOString() };
   await net.insert(rec);
+  await notify(net, page.teacher_id, 'recommendation', `${from.name} wrote you a recommendation. Accept it to show it on your page.`, '/teacher/account#recommendations', now);
   return rec;
 }
 

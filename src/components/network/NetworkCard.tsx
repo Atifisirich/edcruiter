@@ -12,7 +12,7 @@ import { netApi, timeAgo } from './api';
 interface Author { name: string; handle: string | null }
 interface Mine {
   follows: { id: string; name: string }[];
-  alerts: { followed: boolean; subjects: string[]; city: string };
+  alerts: { followed: boolean; subjects: string[]; city: string; whatsapp: boolean; whatsapp_available: boolean };
   invites: { school_id: string; school_name: string; vacancy_id: string; vacancy_title: string; message: string; at: string }[];
   recommendations: { id: string; status: 'pending' | 'shown'; relationship: string; text: string; created_at: string; author: Author }[];
   groups: string[];
@@ -24,6 +24,7 @@ export default function NetworkCard() {
   const [subjects, setSubjects] = useState('');
   const [city, setCity] = useState('');
   const [followed, setFollowed] = useState(true);
+  const [whatsapp, setWhatsapp] = useState(false);
   const [error, setError] = useState('');
   const [ok, setOk] = useState('');
 
@@ -32,6 +33,7 @@ export default function NetworkCard() {
     setSubjects(d.alerts.subjects.join(', '));
     setCity(d.alerts.city);
     setFollowed(d.alerts.followed);
+    setWhatsapp(d.alerts.whatsapp);
   }, []);
 
   useEffect(() => {
@@ -88,7 +90,7 @@ export default function NetworkCard() {
         )}
 
         {pending.length > 0 && (
-          <section className="space-y-2">
+          <section id="recommendations" className="space-y-2 scroll-mt-24">
             <h3 className="font-semibold text-slate-900 flex items-center gap-2"><Award className="w-4 h-4 text-indigo-600" />Recommendations waiting for you</h3>
             <p className="text-sm text-slate-500">They show on your page only if you accept them.</p>
             <ul className="space-y-3">
@@ -122,10 +124,16 @@ export default function NetworkCard() {
               <input className={`${inputClass} mt-1`} value={city} onChange={(e) => setCity(e.target.value)} placeholder="Pune" />
             </label>
           </div>
+          {data.alerts.whatsapp_available && (
+            <label className="flex items-center gap-2 text-sm text-slate-700">
+              <input type="checkbox" checked={whatsapp} onChange={(e) => setWhatsapp(e.target.checked)} />
+              Also send job alerts to my WhatsApp
+            </label>
+          )}
           <button
             type="button"
             className={buttonClass('secondary', 'sm')}
-            onClick={() => run(() => netApi<Mine>('/api/network/me', 'PUT', { followed, subjects: subjects.split(',').map((s) => s.trim()).filter(Boolean), city }), 'Job alerts saved.')}
+            onClick={() => run(() => netApi<Mine>('/api/network/me', 'PUT', { followed, whatsapp, subjects: subjects.split(',').map((s) => s.trim()).filter(Boolean), city }), 'Job alerts saved.')}
           >
             Save job alerts
           </button>

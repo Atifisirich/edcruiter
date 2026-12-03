@@ -4,7 +4,7 @@ import NotificationBell from '@/components/shared/NotificationBell';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { KeyRound, AlarmClock, Activity, Briefcase, CalendarCheck2, CheckCircle2, ClipboardCheck, ChevronDown, CloudUpload, FileCheck2, LayoutDashboard, LogOut, Menu, MessageSquare, MessagesSquare, PhoneCall, Plus, Settings, ShieldCheck, TriangleAlert, UserPlus, Users, UsersRound, X, XCircle, Globe, BarChart3, Wallet, FileText, ReceiptIndianRupee, Store, UserSearch, Building2 } from 'lucide-react';
+import { KeyRound, AlarmClock, Activity, Briefcase, CalendarCheck2, CheckCircle2, ClipboardCheck, ChevronDown, CloudUpload, FileCheck2, LayoutDashboard, LogOut, Menu, MessageSquare, MessagesSquare, PhoneCall, Plus, Settings, ShieldCheck, TriangleAlert, UserPlus, Users, UsersRound, X, XCircle, Globe, BarChart3, Wallet, FileText, ReceiptIndianRupee, Store, UserSearch, Building2, Inbox } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import BrandMark from '@/components/shared/BrandMark';
 import PaymentReminder from '@/components/admin/callSpend/PaymentReminder';
@@ -50,6 +50,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
       { href: '/admin/onboarding', label: 'Onboarding', Icon: ClipboardCheck, for: ['admin', 'hr'] },
       { href: '/admin/fairs', label: 'Hiring fairs', Icon: Store, for: ['admin', 'hr'] },
       { href: '/admin/talent', label: 'Find teachers', Icon: UserSearch, for: ['admin', 'hr'] },
+      { href: '/admin/messages', label: 'Teacher messages', Icon: Inbox, for: ['admin', 'hr'] },
       { href: '/admin/reports', label: 'Reports', Icon: BarChart3, for: ['admin'] },
     ],
   },

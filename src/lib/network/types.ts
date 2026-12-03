@@ -41,6 +41,8 @@ export interface AlertPref extends Base {
   /** Also email new jobs anywhere that match these subjects (and city, when set). */
   subjects: string[];
   city: string;
+  /** Also send alerts on WhatsApp (needs the job_alert template approved by Meta). */
+  whatsapp?: boolean;
   updated_at: string;
 }
 
@@ -75,7 +77,10 @@ export interface SchoolQuota extends Base {
 
 export interface Post extends Base {
   kind: 'post';
+  /** The teacher who wrote it, or '' for a school's post. */
   teacher_id: string;
+  /** Set when a school posted it. */
+  school_id?: string;
   /** The group it was posted in, or '' for the main feed. */
   ref_id: string;
   text: string;
@@ -187,10 +192,63 @@ export interface Block extends Base {
   reason: string;
 }
 
+// ---------------------------------------------------------------- connections, messages, notifications
+
+/** Two teachers connected, or one asking. id = conn_<lower id>_<higher id>. teacher_id asked, ref_id was asked. */
+export interface Connection extends Base {
+  kind: 'connection';
+  teacher_id: string;
+  ref_id: string;
+  status: 'pending' | 'accepted';
+  accepted_at: string | null;
+}
+
+/** Who takes part in a conversation: a teacher, or a school's hiring team. */
+export type Party = `t:${string}` | `s:${string}`;
+
+/**
+ * A conversation. id = tt_<lower>_<higher> between two teachers, st_<school>_<teacher> with a school.
+ * teacher_id is a teacher in it; ref_id is the other teacher, or '' with a school (school_id set).
+ */
+export interface Thread extends Base {
+  kind: 'thread';
+  teacher_id: string;
+  ref_id: string;
+  school_id?: string;
+  last_text: string;
+  last_at: string;
+  last_from: Party;
+  /** Messages each party has not read yet. */
+  unread: Record<string, number>;
+}
+
+/** One message. ref_id = the thread. */
+export interface Message extends Base {
+  kind: 'message';
+  ref_id: string;
+  from: Party;
+  /** For a school's message: the staff member's name. */
+  from_name: string;
+  text: string;
+}
+
+export type NotificationType = 'connection_request' | 'connection_accepted' | 'endorsement' | 'recommendation' | 'comment' | 'school_invite' | 'certificate';
+
+/** For one teacher. teacher_id = who it is for. */
+export interface Notification extends Base {
+  kind: 'notification';
+  teacher_id: string;
+  type: NotificationType;
+  text: string;
+  link: string;
+  read: boolean;
+}
+
 export type NetworkRecord =
   | SchoolPage | Follow | AlertPref | AlertSent | TalentInvite | SchoolQuota
   | Post | Comment | Reaction | GroupMember | Endorsement | Recommendation
-  | Course | Enrolment | Report | Block;
+  | Course | Enrolment | Report | Block
+  | Connection | Thread | Message | Notification;
 
 export type NetKind = NetworkRecord['kind'];
 export type NetOf<K extends NetKind> = Extract<NetworkRecord, { kind: K }>;

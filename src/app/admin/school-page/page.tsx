@@ -8,6 +8,7 @@ import { ExternalLink, ImagePlus, Plus, Trash2 } from 'lucide-react';
 import { useAdmin } from '@/components/admin/adminContext';
 import { buttonClass, Card, CardHeader, inputClass, PageHeader, SaveBar } from '@/components/admin/ui';
 import { netApi } from '@/components/network/api';
+import SchoolPosts from '@/components/network/SchoolPosts';
 import { squarePhoto } from '@/components/teacherAccounts/PageEditor';
 import { ErrorNote, labelClass, OkNote } from '@/components/teacherAccounts/parts';
 import type { SchoolView } from '@/lib/network/schools';
@@ -76,6 +77,8 @@ export default function SchoolPageEditor() {
       {error && <ErrorNote>{error}</ErrorNote>}
       {ok && <OkNote>{ok}</OkNote>}
       {view && <p className="text-sm text-slate-600">{view.followers} teacher{view.followers === 1 ? '' : 's'} follow your school. {view.jobs.length} open job{view.jobs.length === 1 ? '' : 's'} show on the page.</p>}
+
+      <SchoolPosts schoolId={schoolId} />
 
       <Card>
         <CardHeader title="About the school" />

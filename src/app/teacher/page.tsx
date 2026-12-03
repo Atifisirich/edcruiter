@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import AccountLink from '@/components/teacherAccounts/AccountLink';
 import {
-  Briefcase, KeyRound, ArrowRight, GraduationCap, Link2, BookOpen, ShieldCheck
+  Briefcase, KeyRound, ArrowRight, GraduationCap, Link2, MessagesSquare, UserCircle2, Users
 } from 'lucide-react';
 
 // Pasting a link goes straight to that page (the candidate gate asks for a
@@ -53,10 +53,10 @@ export default function TeacherWorkspacePage() {
             Teacher workspace
           </div>
           <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900">
-            Welcome back
+            Your teaching career, in one place
           </h1>
           <p className="text-sm text-slate-600 max-w-2xl">
-            Browse open teaching roles, apply when you are ready, and start a school assessment only when you have the link or application ID the school sent you.
+            Build your free profile so schools can find you, follow schools for job alerts, connect with other teachers, and take a school&apos;s assessment when it sends you a link.
           </p>
         </div>
 
@@ -67,6 +67,20 @@ export default function TeacherWorkspacePage() {
         )}
 
         <AccountLink />
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {[
+            { href: '/teacher/account', Icon: UserCircle2, title: 'My profile', line: 'Your page, job alerts, invitations and messages.' },
+            { href: '/network', Icon: MessagesSquare, title: 'Community', line: 'Posts and groups by subject, board and city.' },
+            { href: '/people', Icon: Users, title: 'Find teachers', line: 'Connect with teachers you know.' },
+          ].map(({ href, Icon, title, line }) => (
+            <Link key={href} href={href} className="bg-white rounded-3xl border border-slate-200 p-5 shadow-sm hover:border-indigo-200 hover:shadow-md transition-all space-y-2">
+              <div className="w-10 h-10 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center"><Icon className="w-5 h-5" /></div>
+              <h2 className="font-extrabold text-slate-900">{title}</h2>
+              <p className="text-sm text-slate-500">{line}</p>
+            </Link>
+          ))}
+        </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <Link
@@ -117,22 +131,10 @@ export default function TeacherWorkspacePage() {
           </div>
         </div>
 
-        <div className="bg-indigo-50/80 rounded-3xl border border-indigo-100 p-6 flex items-start gap-4">
-          <div className="w-11 h-11 rounded-2xl bg-white text-indigo-600 flex items-center justify-center shrink-0 border border-indigo-100">
-            <ShieldCheck className="w-5 h-5" />
-          </div>
-          <div className="space-y-1">
-            <h3 className="font-extrabold text-slate-900">Google Sign-In</h3>
-            <p className="text-sm text-slate-600">
-              Teachers can already tap Continue with Google on the sign-in page. Once your Google Console client ID is added, that button will complete a real Google account login instead of the current demo path.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 text-xs text-slate-400">
-          <BookOpen className="w-3.5 h-3.5" />
-          Demo application ID: SAMPLE-PHY-2026
-        </div>
+        <p className="text-sm text-slate-500 text-center">
+          New to Edcruiter? <Link href="/teacher/account?join=1" className="text-indigo-700 font-bold">Make your free teacher profile</Link>
+          {' · '}<Link href="/courses" className="text-indigo-700 font-bold"><GraduationCap className="w-4 h-4 inline -mt-0.5" /> Free courses</Link>
+        </p>
       </div>
     </div>
   );

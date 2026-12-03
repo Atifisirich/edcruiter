@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
       groups: GROUPS,
       my_groups: mine,
       suggested: suggestedGroups(profile).filter((g) => !mine.includes(g)),
-      me: { name: teacher.name, handle: page && page.visibility !== 'hidden' ? page.handle : null },
+      me: { name: teacher.name, handle: page && page.visibility !== 'hidden' ? page.handle : null, verified: !!teacher.email_verified_at },
     });
   });
 }

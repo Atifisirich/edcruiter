@@ -37,8 +37,8 @@ export default function Navbar() {
   const navLinks = [
     { label: 'Home', href: '/' },
     { label: 'How It Works', href: '/#workflow' },
-    { label: 'Teaching Jobs', href: '/jobs', badge: 'New' },
-    { label: 'Schools', href: '/schools' },
+    { label: 'Teaching Jobs', href: '/jobs' },
+    { label: 'For teachers', href: '/teachers', badge: 'Free' },
     { label: 'Get a quote', href: '/contact#book-demo' },
     { label: 'About', href: '/about' },
     { label: 'Contact', href: '/contact' },

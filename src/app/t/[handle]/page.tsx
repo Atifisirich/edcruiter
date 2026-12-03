@@ -10,6 +10,7 @@ import { notFound } from 'next/navigation';
 import type { NextRequest } from 'next/server';
 import { cache } from 'react';
 import { Award, BadgeCheck, Briefcase, GraduationCap, Languages, MapPin, PlayCircle, Sparkles } from 'lucide-react';
+import ConnectBar from '@/components/network/ConnectBar';
 import PeopleSay from '@/components/network/PeopleSay';
 import { db } from '@/lib/db';
 import { jobDates, videoEmbedUrl } from '@/lib/network/page';
@@ -91,6 +92,7 @@ export default async function TeacherPagePage({ params }: Props) {
             {view.location && <span className="inline-flex items-center gap-1.5"><MapPin className="w-4 h-4" />{view.location}</span>}
             {view.languages.length > 0 && <span className="inline-flex items-center gap-1.5"><Languages className="w-4 h-4" />{view.languages.join(', ')}</span>}
           </div>
+          <ConnectBar handle={view.handle} name={view.name} />
           {view.badges.length > 0 && (
             <ul className="flex flex-wrap gap-2 pt-1" aria-label="Checked by Edcruiter">
               {view.badges.map((b) => (

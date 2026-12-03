@@ -19,7 +19,8 @@ function LoginScreen() {
   const params = useSearchParams();
   const googleError = params.get('error') === 'google_signin_failed';
   const next = params.get('next');
-  const [activeTab, setActiveTab] = useState<'school' | 'candidate'>('school');
+  // /login?as=teacher opens the teacher side.
+  const [activeTab, setActiveTab] = useState<'school' | 'candidate'>(params.get('as') === 'teacher' ? 'candidate' : 'school');
   const [googleBusy, setGoogleBusy] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -82,7 +83,7 @@ function LoginScreen() {
             Log in to <BrandMark size="lg" showDot={false} />
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
-            School staff log in with their email. Teachers continue an application from the link we sent them.
+            School staff log in with their email. Teachers sign in to their free profile, or continue an application.
           </p>
         </div>
 
@@ -111,7 +112,7 @@ function LoginScreen() {
               }`}
             >
               <GraduationCap className="w-4 h-4" />
-              <span><span className="sm:hidden">Teacher</span><span className="hidden sm:inline">Teacher / Candidate</span></span>
+              <span><span className="sm:hidden">Teacher</span><span className="hidden sm:inline">I am a teacher</span></span>
             </button>
           </div>
         </div>
@@ -198,22 +199,37 @@ function LoginScreen() {
                 </div>
                 <div>
                   <h2 className="font-extrabold text-sm text-slate-900">Teacher log in</h2>
-                  <span className="text-[11px] text-slate-500">Continue an application, or browse jobs to apply for the first time</span>
+                  <span className="text-[11px] text-slate-500">Your profile, jobs, community and courses</span>
                 </div>
               </div>
 
               <Link
-                href="/candidate/login"
+                href="/teacher/account"
                 className="w-full min-h-12 brand-primary-btn py-3.5 rounded-xl font-bold text-sm sm:text-xs shadow-md shadow-indigo-600/25 flex items-center justify-center gap-2 cursor-pointer hover:scale-[1.02] transition-transform"
               >
+                <GraduationCap className="w-4 h-4" />
+                <span>Sign in to my teacher account</span>
+              </Link>
+
+              <Link
+                href="/teacher/account?join=1"
+                className="w-full min-h-12 py-3.5 rounded-xl font-bold text-sm sm:text-xs border-2 border-indigo-200 text-indigo-700 bg-white hover:bg-indigo-50 flex items-center justify-center gap-2"
+              >
+                <span>New? Make your free teacher profile</span>
+              </Link>
+
+              <Link
+                href="/candidate/login"
+                className="w-full min-h-11 py-3 rounded-xl font-bold text-xs text-slate-700 border border-slate-200 bg-white hover:bg-slate-50 flex items-center justify-center gap-2"
+              >
                 <KeyRound className="w-4 h-4" />
-                <span>Continue my application</span>
+                <span>Continue an application with a code</span>
               </Link>
 
               <div className="p-3 bg-emerald-50/70 border border-emerald-100 rounded-xl text-[11px] text-emerald-900 leading-relaxed">
-                Applying for the first time?{' '}
-                <Link href="/jobs" className="font-bold underline">Browse open teaching roles</Link> — applying starts
-                your assessment immediately, no invite code needed yet.
+                Looking for a job?{' '}
+                <Link href="/jobs" className="font-bold underline">Browse open teaching roles</Link>. Your free profile lets schools find you,
+                and you get alerts when schools post new jobs.
               </div>
             </div>
           )}

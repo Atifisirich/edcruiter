@@ -19,7 +19,10 @@ export default function TeacherAccountPage() {
 
 function TeacherAccount() {
   // Set by the link in the confirmation email: 1 done, signin (sign in first), 0 bad link.
-  const verified = useSearchParams().get('verified');
+  const params = useSearchParams();
+  const verified = params.get('verified');
+  // /teacher/account?join=1 opens the free sign-up form.
+  const startWith = params.get('join') === '1' ? 'join' : 'signin';
   const [state, setState] = useState<AccountState | null>(null);
   const [error, setError] = useState('');
 
@@ -54,8 +57,8 @@ function TeacherAccount() {
           <SignedIn key={state.account.id} me={state.account} claim={state.claim} onChanged={load} />
         ) : (
           <>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 text-center">Your teacher account</h1>
-            <SignedOut claim={state.claim} onSignedIn={load} />
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 text-center">{startWith === 'join' && !state.claim ? 'Your free teacher profile' : 'Your teacher account'}</h1>
+            <SignedOut claim={state.claim} onSignedIn={load} startWith={startWith} />
           </>
         )}
       </div>

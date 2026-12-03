@@ -8,14 +8,15 @@ import { Flag, Link2, Loader2, MessageCircle, Send, ThumbsUp, Trash2, Users } fr
 import { buttonClass, inputClass, selectClass } from '@/components/admin/ui';
 import { netApi, NetApiError, timeAgo } from '@/components/network/api';
 import { ErrorNote } from '@/components/teacherAccounts/parts';
+import TeacherNav from '@/components/network/TeacherNav';
 
-interface Author { name: string; handle: string | null; photo: string; headline: string }
+interface Author { name: string; handle: string | null; photo: string; headline: string; school_id?: string }
 interface Group { id: string; name: string; type: string }
 interface Post {
   id: string; group: Group | null; author: Author; mine: boolean; text: string; link: string; created_at: string;
   helpful: number; i_found_helpful: boolean; comments: { id: string; author: Author; mine: boolean; text: string; created_at: string }[];
 }
-interface Feed { posts: Post[]; more: boolean; groups: Group[]; my_groups: string[]; suggested: string[]; me: { name: string; handle: string | null } }
+interface Feed { posts: Post[]; more: boolean; groups: Group[]; my_groups: string[]; suggested: string[]; me: { name: string; handle: string | null; verified: boolean } }
 
 const TYPE_LABEL: Record<string, string> = { subject: 'Subjects', level: 'School level', board: 'Boards', city: 'Cities', topic: 'Topics' };
 
@@ -89,6 +90,8 @@ export default function NetworkPage() {
   };
 
   return (
+    <>
+    <TeacherNav />
     <div className="max-w-6xl mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-6">
       <aside className="space-y-5 lg:sticky lg:top-24 lg:self-start">
         <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2">
@@ -140,6 +143,7 @@ export default function NetworkPage() {
           )}
         </div>
         {error && <ErrorNote>{error}</ErrorNote>}
+        {!data.me.verified && <p className="text-sm bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-4 py-2.5">Confirm your email to post and comment. <Link href="/teacher/account" className="font-semibold underline">Send the link again</Link></p>}
         <Composer group={group} groupName={current?.name ?? ''} onPost={(text, link) => act({ action: 'post', text, link, group })} />
         {data.posts.length === 0 && <p className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-slate-600">No posts yet. Ask a question or share something that worked in your class.</p>}
         {data.posts.map((p) => <PostCard key={p.id} post={p} showGroup={!group} act={act} />)}
@@ -150,6 +154,7 @@ export default function NetworkPage() {
         )}
       </main>
     </div>
+    </>
   );
 }
 
@@ -189,6 +194,7 @@ function Avatar({ a, size = 'w-10 h-10' }: { a: Author; size?: string }) {
 }
 
 function Name({ a }: { a: Author }) {
+  if (a.school_id) return <Link href={`/schools/${a.school_id}`} className="font-semibold text-slate-900 hover:text-indigo-700">{a.name}</Link>;
   return a.handle ? <Link href={`/t/${a.handle}`} className="font-semibold text-slate-900 hover:text-indigo-700">{a.name}</Link> : <span className="font-semibold text-slate-900">{a.name}</span>;
 }
 

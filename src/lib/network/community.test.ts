@@ -48,8 +48,8 @@ beforeEach(async () => {
   net = memoryNetworkStore();
   setFairStoreForTests(memoryFairStore());
   setNetworkStoreForTests(net);
-  priya = await teachers.createTeacher({ name: 'Priya Sharma', email: 'priya@example.com', phone: '9876543210', password_hash: 'x' });
-  ravi = await teachers.createTeacher({ name: 'Ravi Kumar', email: 'ravi@example.com', phone: '9876543211', password_hash: 'x' });
+  priya = await teachers.createTeacher({ name: 'Priya Sharma', email: 'priya@example.com', phone: '9876543210', password_hash: 'x', email_verified_at: '2026-11-01T00:00:00Z' });
+  ravi = await teachers.createTeacher({ name: 'Ravi Kumar', email: 'ravi@example.com', phone: '9876543211', password_hash: 'x', email_verified_at: '2026-11-01T00:00:00Z' });
   await teachers.saveProfile({
     teacher_id: priya.id, location: 'Pune', subjects: ['Mathematics'], grades: ['9'], boards: ['CBSE'], languages: ['English'],
     qualification: 'B.Ed', experience_band: '5 – 10 years', current_employer: '', expected_salary_monthly: 45000, notice_period: '',
@@ -147,6 +147,12 @@ describe('community', () => {
     expect(await net.count('comment')).toBe(0);
     await expect(createPost(net, priya, { text: 'x', link: 'http://bad' })).rejects.toThrow();
     await expect(createPost(net, priya, { text: 'hello', group: 'nope' })).rejects.toThrow(/Group/);
+  });
+
+  it('needs a confirmed email to post', async () => {
+    const asha = await teachers.createTeacher({ name: 'Asha', email: 'asha@example.com', phone: '9876543212', password_hash: 'x' });
+    await expect(createPost(net, asha, { text: 'Hello everyone' })).rejects.toThrow(/Confirm your email/);
+    await expect(endorse(net, pages, asha, 'priya-maths', 'Algebra', true)).rejects.toThrow(/Confirm your email/);
   });
 
   it('suggests and joins groups', async () => {

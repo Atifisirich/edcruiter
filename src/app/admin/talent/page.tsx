@@ -6,7 +6,8 @@
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { ExternalLink, Loader2, MapPin, Search, Send } from 'lucide-react';
+import Link from 'next/link';
+import { ExternalLink, Loader2, MapPin, MessageSquare, Search, Send } from 'lucide-react';
 import { useAdmin } from '@/components/admin/adminContext';
 import { Badge, buttonClass, Card, EmptyState, inputClass, PageHeader, selectClass } from '@/components/admin/ui';
 import { netApi } from '@/components/network/api';
@@ -114,7 +115,7 @@ export default function TalentPage() {
                 <div className="flex flex-wrap gap-2 pt-1">
                   <a href={`/t/${t.handle}`} target="_blank" rel="noopener noreferrer" className={buttonClass('secondary', 'sm')}>See profile <ExternalLink className="w-3.5 h-3.5" /></a>
                   {t.invited
-                    ? <Badge tone="slate">Invited</Badge>
+                    ? <><Badge tone="slate">Invited</Badge><Link href={`/admin/messages?to=${encodeURIComponent(t.handle)}&name=${encodeURIComponent(t.name)}`} className={buttonClass('secondary', 'sm')}><MessageSquare className="w-3.5 h-3.5" /> Message</Link></>
                     : <button type="button" className={buttonClass('primary', 'sm')} disabled={result.quota.left <= 0} onClick={() => { setInviting(t); setOk(''); }}><Send className="w-3.5 h-3.5" /> Invite to apply</button>}
                 </div>
               </div>

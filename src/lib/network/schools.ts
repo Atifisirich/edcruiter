@@ -14,6 +14,7 @@ import { getNetworkStore } from './records';
 import type { AlertPref, NetworkStore, SchoolPage } from './types';
 import { escapeHtml } from '../fairs/invites';
 import { getTeacherStore } from '../teacherAccounts/store';
+import { sendPlatformTemplate } from '../whatsappClient';
 
 const bad = (message: string) => new ApiError(400, message);
 const line = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
@@ -177,6 +178,7 @@ export async function saveAlertPref(net: NetworkStore, teacher: Teacher, raw: Re
     followed: raw.followed !== false,
     subjects: [...new Set(subjects)],
     city: line(raw.city, 60),
+    whatsapp: raw.whatsapp === true,
     updated_at: now.toISOString(),
   };
   if (current) await net.update('alert_pref', next.id, next);
@@ -201,12 +203,19 @@ export function jobsFor(pref: AlertPref, followed: Set<string>, jobs: PublicVaca
 }
 
 const MAX_PER_EMAIL = 10;
+/** On WhatsApp, only the newest few: one message each. */
+const MAX_PER_WHATSAPP = 3;
+
+/** WhatsApp alerts go only once the job_alert template is approved and this is switched on. */
+export const whatsappAlertsOn = () => process.env.WHATSAPP_JOB_ALERTS === 'on';
 /** Jobs older than this are never sent, so a new follower is not flooded. */
 const FRESH_DAYS = 14;
 
 /** Emails each teacher the new jobs they asked for, once each. Returns how many emails went. */
 export async function runJobAlerts(net: NetworkStore, teachers: TeacherStore, appUrl: string, now = new Date()): Promise<number> {
-  if (!emailIsConfigured()) return 0;
+  const byEmail = emailIsConfigured();
+  const byWhatsApp = whatsappAlertsOn();
+  if (!byEmail && !byWhatsApp) return 0;
   const jobs = db.getPublicJobs();
   if (jobs.length === 0) return 0;
   const prefs = new Map((await net.list('alert_pref')).map((p) => [p.teacher_id, p]));
@@ -228,8 +237,25 @@ export async function runJobAlerts(net: NetworkStore, teachers: TeacherStore, ap
     const due = jobsFor(pref, followsByTeacher.get(teacherId) ?? new Set(), jobs, since).filter((j) => !already.has(j.id)).slice(0, MAX_PER_EMAIL);
     if (due.length === 0) continue;
     const teacher = await teachers.getTeacherById(teacherId);
-    if (!teacher?.email) continue;
+    if (!teacher) continue;
     const base = appUrl.replace(/\/+$/, '');
+    let delivered = false;
+    if (byWhatsApp && pref.whatsapp && teacher.phone) {
+      for (const j of due.slice(0, MAX_PER_WHATSAPP)) {
+        const r = await sendPlatformTemplate({
+          toRaw: teacher.phone, template: 'job_alert', buttonParam: j.id,
+          bodyParams: [teacher.name.split(/\s+/)[0], j.title, j.school_name, j.location || 'India'],
+        }).catch(() => null);
+        if (r?.ok) delivered = true;
+      }
+    }
+    if (!byEmail || !teacher.email) {
+      if (delivered) {
+        for (const j of due) await net.insert({ kind: 'alert_sent', id: `sent_${teacherId}_${j.id}`, teacher_id: teacherId, ref_id: j.id, created_at: now.toISOString() });
+        sent++;
+      }
+      continue;
+    }
     const list = due.map((j) => `- ${j.title} at ${j.school_name}, ${j.location}${j.salary_range ? ` (${j.salary_range})` : ''}: ${base}/jobs/${j.id}`).join('\n');
     const outcome = await sendEmail({
       to: teacher.email,
@@ -239,7 +265,7 @@ export async function runJobAlerts(net: NetworkStore, teachers: TeacherStore, ap
         .map((j) => `<li><a href="${base}/jobs/${encodeURIComponent(j.id)}">${escapeHtml(j.title)}</a> at ${escapeHtml(j.school_name)}, ${escapeHtml(j.location)}${j.salary_range ? ` (${escapeHtml(j.salary_range)})` : ''}</li>`)
         .join('')}</ul><p><a href="${base}/teacher/account">Change your job alerts</a></p><p>Edcruiter</p>`,
     }).catch(() => null);
-    if (!outcome) continue;
+    if (!outcome && !delivered) continue;
     for (const j of due) {
       await net.insert({ kind: 'alert_sent', id: `sent_${teacherId}_${j.id}`, teacher_id: teacherId, ref_id: j.id, created_at: now.toISOString() });
     }
