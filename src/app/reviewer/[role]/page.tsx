@@ -271,7 +271,7 @@ export default function ReviewerHomePage() {
       </div>
 
       {/* Two halves that fit the screen: the work on the left, the schedule on the right. Each scrolls on its own. */}
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 lg:h-[calc(100dvh-20rem)] lg:min-h-[30rem]">
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 lg:h-[calc(100dvh-21rem)] lg:min-h-[20rem]">
         {/* LEFT: my work */}
         <section ref={workRef} aria-label="My work" className="lg:col-span-3 min-h-0 flex flex-col rounded-2xl border border-slate-200 bg-white shadow-xs scroll-mt-20">
           <div className="px-4 sm:px-5 pt-4 pb-3 border-b border-slate-100 space-y-3">
