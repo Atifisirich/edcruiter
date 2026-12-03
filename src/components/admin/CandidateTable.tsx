@@ -112,8 +112,8 @@ export default function CandidateTable({
           Fixed layout: the small columns get set widths and Candidate takes what is left.
           Status and test progress share one column, so each column is wide enough that
           text never breaks mid-word; a long degree is cut to two lines (hover shows it all). */}
-      <div className="hidden md:block">
-        <table className={`w-full text-left text-sm ${compact ? '' : 'table-fixed'}`}>
+      <div className="hidden md:block overflow-x-auto">
+        <table className={`w-full text-left text-sm ${compact ? '' : 'table-fixed min-w-[1200px]'}`}>
           <thead>
             <tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wide text-slate-500">
               {selection && (
@@ -122,11 +122,11 @@ export default function CandidateTable({
                 </th>
               )}
               <th className={`py-3 ${selection ? 'pl-3' : 'pl-6'} pr-3 font-semibold`}>Candidate</th>
-              <th className={`py-3 px-3 font-semibold ${compact ? '' : 'w-[13%]'}`}>Role</th>
-              {!compact && <th className="py-3 px-3 font-semibold hidden xl:table-cell w-[16%]">Qualification</th>}
-              <th className={`py-3 px-3 font-semibold ${compact ? '' : 'w-[18%]'}`}>Status</th>
-              <th className={`py-3 px-3 font-semibold ${compact ? '' : 'w-[14%]'}`}>AI score</th>
-              {!compact && <th className="py-3 px-3 font-semibold hidden lg:table-cell w-[9rem]">Registered</th>}
+              <th className={`py-3 px-3 font-semibold ${compact ? '' : 'w-[10rem]'}`}>Role</th>
+              {!compact && <th className="py-3 px-3 font-semibold hidden xl:table-cell w-[11rem]">Qualification</th>}
+              <th className={`py-3 px-3 font-semibold ${compact ? '' : 'w-[12rem]'}`}>Status</th>
+              <th className={`py-3 px-3 font-semibold ${compact ? '' : 'w-[9rem]'}`}>AI score</th>
+              {!compact && <th className="py-3 px-3 font-semibold hidden lg:table-cell w-[7.5rem]">Registered</th>}
               <th className={`py-3 pl-2 pr-5 font-semibold text-right ${compact ? '' : 'w-[8.5rem] 2xl:w-48'}`}>
                 <span className="sr-only">Actions</span>
               </th>
