@@ -14,8 +14,9 @@ import { useReviewAccess } from '@/components/reviewer/useReviewAccess';
 import BrandMark from '@/components/shared/BrandMark';
 import NotificationBell from '@/components/shared/NotificationBell';
 import AvailabilityCard from '@/components/reviewer/AvailabilityCard';
+import { BUCKET_LABEL, BUCKET_ORDER, SCHEDULE_LABEL, WAITING_LONG_DAYS, groupWaiting, interviewsToday, outcomeOf, scheduleOf } from '@/lib/reviewerDesk';
 import { AdminContext } from '@/components/admin/adminContext';
-import { Badge, Card, CardHeader, EmptyState, PageHeader, StatCard, buttonClass, inputClass } from '@/components/admin/ui';
+import { Badge, Card, EmptyState, PageHeader, buttonClass, inputClass } from '@/components/admin/ui';
 
 /**
  * A reviewer's home. The rounds they review are set by the school admin in
@@ -50,6 +51,10 @@ export default function ReviewerHomePage() {
   const [loadError, setLoadError] = useState('');
   const [reportId, setReportId] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [deskTab, setDeskTab] = useState<'waiting' | 'done'>('waiting');
+  const [doneFilter, setDoneFilter] = useState<'all' | 'yes' | 'no'>('all');
+  const workRef = useRef<HTMLElement>(null);
+  const scheduleRef = useRef<HTMLElement>(null);
   const [email, setEmail] = useState('');
   const [accountOpen, setAccountOpen] = useState(false);
   const accountRef = useRef<HTMLDivElement>(null);
@@ -70,7 +75,8 @@ export default function ReviewerHomePage() {
       const intvData = await intvRes.json().catch(() => ({}));
       if (!candRes.ok) throw new Error(candData.error || 'Could not load the teachers.');
       setCandidates(candData.candidates || []);
-      setMyInterviews((intvData.interviews || []).filter((i: ScheduledInterview) => i.status === 'scheduled'));
+      // Every interview with this person: past ones say who is due a review.
+      setMyInterviews(intvData.interviews || []);
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Could not reach the server. Check your connection and try again.');
     } finally {
@@ -102,12 +108,13 @@ export default function ReviewerHomePage() {
 
   const waiting = useMemo(() => {
     if (!me) return [];
-    return candidates
+    const mine = candidates
       .filter((c) => c.status !== 'rejected' && !c.rejected_by_school_at && !c.selected_at && (c.shortlist_status === 'shortlisted' || c.status === 'passed'))
       .map((c) => ({ c, round: currentRound(c, roundsForCandidate(rounds, access?.branch_rounds, c)) }))
       // Only the teachers HR gave to this person, for the round they are on, who still need a review.
       .filter((x) => x.round && canDecideRound(me, x.round) && x.c.round_assignments?.[x.round.id]?.user_id === me.id && !x.c.round_reviews?.[x.round.id]);
-  }, [candidates, rounds, access, me]);
+    return groupWaiting(mine.map((x) => ({ c: x.c, roundId: x.round!.id })), myInterviews);
+  }, [candidates, rounds, access, me, myInterviews]);
 
   const filteredWaiting = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -131,10 +138,12 @@ export default function ReviewerHomePage() {
     return rows.sort((x, y) => y.at.localeCompare(x.at));
   }, [candidates, me]);
 
-  const sortedInterviews = useMemo(
-    () => [...myInterviews].sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at)),
-    [myInterviews]
-  );
+  const schedule = useMemo(() => scheduleOf(myInterviews), [myInterviews]);
+  const todayCount = useMemo(() => interviewsToday(myInterviews), [myInterviews]);
+  const dueCount = waiting.filter((w) => w.bucket === 'review_due').length;
+  // On a phone, an interview starting within the hour comes before the lists.
+  const nextIsSoon = !!schedule.next && startsIn(schedule.next.scheduled_at).tone === 'amber';
+  const shownDone = doneFilter === 'all' ? decidedByMe : decidedByMe.filter((r) => r.approved === (doneFilter === 'yes'));
 
   const candidateFor = (id: string) => candidates.find((c) => c.id === id);
   const roundName = (id: string) => everyRound.find((r) => r.id === id)?.name ?? id;
@@ -228,138 +237,244 @@ export default function ReviewerHomePage() {
         title={`Welcome, ${(me?.name || '').split(' ')[0] || 'reviewer'}`}
         description={
           myRounds.length
-            ? `You give the yes or no in: ${myRounds.map((r) => r.name).join(', ')}. Read each teacher’s report, write your opinion, then decide.`
+            ? `You give the yes or no in: ${myRounds.map((r) => r.name).join(', ')}.`
             : 'You are not assigned to a review round yet. The school admin chooses who reviews each round in Settings.'
         }
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <StatCard label="Allocated to you" value={waiting.length} hint="Teachers waiting for your review" Icon={ClipboardCheck} tone="amber" />
-        <StatCard label="Interviews" value={myInterviews.length} hint="Scheduled with you" Icon={Calendar} tone="indigo" />
-        <StatCard label="Reviews given" value={decidedByMe.length} hint="Your ratings and opinions" Icon={CheckCircle2} tone="emerald" />
+      {/* The three numbers, each a way into its list */}
+      <div className="grid grid-cols-3 gap-3">
+        <DeskStat
+          label="To review"
+          value={waiting.length}
+          hint={dueCount ? `${dueCount} review${dueCount === 1 ? '' : 's'} due` : waiting.length ? 'Waiting for you' : 'All caught up'}
+          tone={dueCount ? 'rose' : 'amber'}
+          Icon={ClipboardCheck}
+          onClick={() => { setDeskTab('waiting'); workRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
+        />
+        <DeskStat
+          label="Interviews today"
+          value={todayCount}
+          hint={schedule.next ? `Next: ${startsIn(schedule.next.scheduled_at).text}` : 'Nothing booked'}
+          tone="indigo"
+          Icon={Calendar}
+          onClick={() => scheduleRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+        />
+        <DeskStat
+          label="Reviews given"
+          value={decidedByMe.length}
+          hint="See what happened next"
+          tone="emerald"
+          Icon={CheckCircle2}
+          onClick={() => { setDeskTab('done'); workRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}
+        />
       </div>
 
-      {/* Waiting for this reviewer */}
-      <Card>
-        <CardHeader
-          title={`Allocated to you (${waiting.length})`}
-          description="HR gave you these teachers. Interview them, then open the report to rate them and give your opinion."
-          action={waiting.length > 4 ? (
-            <div className="relative w-full sm:w-64">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search name or subject"
-                aria-label="Search teachers waiting for you"
-                className={`${inputClass} pl-9`}
-              />
-            </div>
-          ) : undefined}
-        />
-        {waiting.length === 0 ? (
-          <EmptyState Icon={ClipboardCheck} title="You are all caught up" description="No teachers are allocated to you right now. When HR gives you one, you are told in the bell and it shows here." />
-        ) : filteredWaiting.length === 0 ? (
-          <p className="text-sm text-slate-500 py-6 text-center">No one matches “{search}”.</p>
-        ) : (
-          <ul className="divide-y divide-slate-100">
-            {filteredWaiting.map(({ c, round }) => (
-              <li key={c.id} className="py-3.5 flex flex-wrap items-center justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-slate-900 truncate">{c.name}</p>
-                  <p className="text-xs text-slate-500">{[c.applied_subject, c.applied_segment].filter(Boolean).join(' · ')}</p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <Badge tone="amber">{round?.name} round</Badge>
-                  <button type="button" onClick={() => setReportId(c.id)} className={buttonClass('primary', 'sm')}>
-                    <Sparkles className="w-4 h-4" /> Open report and review
+      {/* Two halves that fit the screen: the work on the left, the schedule on the right. Each scrolls on its own. */}
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 lg:h-[calc(100dvh-20rem)] lg:min-h-[30rem]">
+        {/* LEFT: my work */}
+        <section ref={workRef} aria-label="My work" className="lg:col-span-3 min-h-0 flex flex-col rounded-2xl border border-slate-200 bg-white shadow-xs scroll-mt-20">
+          <div className="px-4 sm:px-5 pt-4 pb-3 border-b border-slate-100 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div role="tablist" aria-label="My work" className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5 text-sm font-semibold">
+                {([['waiting', `Waiting for me (${waiting.length})`], ['done', `Done by me (${decidedByMe.length})`]] as const).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    role="tab"
+                    aria-selected={deskTab === k}
+                    onClick={() => setDeskTab(k)}
+                    className={`px-3 py-1.5 rounded-[10px] cursor-pointer transition-colors ${deskTab === k ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-500 hover:text-slate-800'}`}
+                  >
+                    {label}
                   </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-
-      {/* My scheduled interviews */}
-      <Card>
-        <CardHeader
-          title={`My scheduled interviews (${myInterviews.length})`}
-          description="When HR books an interview with you, it shows here with the meeting link. After it, open the report and give your rating and opinion."
-        />
-        {sortedInterviews.length === 0 ? (
-          <EmptyState Icon={Calendar} title="Nothing scheduled" description="No interviews are booked with you right now." />
-        ) : (
-          <div className="space-y-4">
-            {sortedInterviews.map((intv) => {
-              const c = candidateFor(intv.candidate_id);
-              const soon = startsIn(intv.scheduled_at);
-              return (
-                <div key={intv.id} className="p-4 sm:p-5 rounded-2xl border border-slate-200 bg-slate-50/60 space-y-3">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <p className="text-sm font-semibold text-slate-900">{c?.name || 'Candidate'}</p>
-                        <Badge tone="slate">{roundName(intv.round)}</Badge>
-                        <Badge tone={soon.tone}>{soon.text}</Badge>
-                      </div>
-                      <p className="text-xs text-slate-500 mt-0.5">{[c?.applied_subject, c?.applied_segment].filter(Boolean).join(' · ')}</p>
-                      <p className="text-xs text-slate-600 inline-flex items-center gap-1.5 mt-1">
-                        <Clock className="w-3.5 h-3.5 text-slate-400" />
-                        {whenLabel(intv.scheduled_at)} · {intv.duration_minutes} min
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      {c && (
-                        <button type="button" onClick={() => setReportId(c.id)} className={buttonClass('secondary', 'sm')}>
-                          <Sparkles className="w-4 h-4" /> Report
-                        </button>
-                      )}
-                      <a href={intv.meeting_link} target="_blank" rel="noreferrer" className={buttonClass('primary', 'sm')}>
-                        <Video className="w-4 h-4" /> Join meeting <ExternalLink className="w-3.5 h-3.5" />
-                      </a>
-                    </div>
-                  </div>
-                  {intv.notes && <p className="text-xs text-slate-600 bg-white border border-slate-200 rounded-xl px-3 py-2">Note from HR: {intv.notes}</p>}
-                  {c && (
-                    <button type="button" onClick={() => setReportId(c.id)} className={`${buttonClass('primary')} w-full`}>
-                      <Sparkles className="w-4 h-4" /> After the interview: give your rating and opinion
+                ))}
+              </div>
+              {deskTab === 'done' && decidedByMe.length > 0 && (
+                <div role="group" aria-label="Show" className="inline-flex gap-1 text-xs font-semibold">
+                  {([['all', 'All'], ['yes', 'I said yes'], ['no', 'I said no']] as const).map(([k, label]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      aria-pressed={doneFilter === k}
+                      onClick={() => setDoneFilter(k)}
+                      className={`px-2.5 py-1 rounded-full border cursor-pointer ${doneFilter === k ? 'border-indigo-300 bg-indigo-50 text-indigo-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}
+                    >
+                      {label}
                     </button>
-                  )}
+                  ))}
                 </div>
-              );
-            })}
+              )}
+            </div>
+            {deskTab === 'waiting' && waiting.length > 4 && (
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search name or subject"
+                  aria-label="Search teachers waiting for you"
+                  className={`${inputClass} pl-9`}
+                />
+              </div>
+            )}
           </div>
-        )}
-      </Card>
 
-      {/* When this reviewer is free: HR books into these times */}
-      <AvailabilityCard schoolId={schoolId} />
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 py-2">
+            {deskTab === 'waiting' ? (
+              waiting.length === 0 ? (
+                <EmptyState Icon={ClipboardCheck} title="You are all caught up" description="No teachers are allocated to you right now. When HR gives you one, you are told in the bell and it shows here." />
+              ) : filteredWaiting.length === 0 ? (
+                <p className="text-sm text-slate-500 py-6 text-center">No one matches “{search}”.</p>
+              ) : (
+                BUCKET_ORDER.map((b) => {
+                  const rows = filteredWaiting.filter((w) => w.bucket === b);
+                  if (rows.length === 0) return null;
+                  return (
+                    <div key={b} className="py-2">
+                      <p className={`text-[11px] font-bold uppercase tracking-wide mb-1 ${b === 'review_due' ? 'text-rose-700' : 'text-slate-500'}`}>
+                        {BUCKET_LABEL[b]} ({rows.length})
+                      </p>
+                      <ul className="divide-y divide-slate-100">
+                        {rows.map((w) => (
+                          <li key={w.c.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold text-slate-900 truncate">{w.c.name}</p>
+                              <p className="text-xs text-slate-500 truncate">{[w.c.applied_subject, w.c.applied_segment].filter(Boolean).join(' · ')}</p>
+                              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                                <Badge tone="slate">{roundName(w.roundId)}</Badge>
+                                {w.waitingDays !== null && (
+                                  <Badge tone={w.waitingDays >= WAITING_LONG_DAYS ? 'amber' : 'slate'}>
+                                    {w.waitingDays === 0 ? 'Given today' : `Waiting ${w.waitingDays} day${w.waitingDays === 1 ? '' : 's'}`}
+                                  </Badge>
+                                )}
+                                {w.nextInterview && (
+                                  <span className="text-xs text-indigo-700 inline-flex items-center gap-1"><Clock className="w-3 h-3" /> {whenLabel(w.nextInterview.scheduled_at)}</span>
+                                )}
+                              </div>
+                            </div>
+                            <button type="button" onClick={() => setReportId(w.c.id)} className={buttonClass(b === 'booked' ? 'secondary' : 'primary', 'sm')}>
+                              <Sparkles className="w-4 h-4" /> {b === 'review_due' ? 'Give your review' : b === 'booked' ? 'Read the report' : 'Open report and review'}
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  );
+                })
+              )
+            ) : decidedByMe.length === 0 ? (
+              <EmptyState Icon={History} title="No reviews yet" description="Once you send a review, it is kept here with what happened next." />
+            ) : shownDone.length === 0 ? (
+              <p className="text-sm text-slate-500 py-6 text-center">None here.</p>
+            ) : (
+              <ul className="divide-y divide-slate-100">
+                {shownDone.map((row) => {
+                  const next = outcomeOf(row.c);
+                  return (
+                    <li key={row.key} className="py-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <button type="button" onClick={() => setReportId(row.c.id)} className="text-left text-sm font-semibold text-slate-900 hover:text-indigo-700 cursor-pointer">
+                          {row.c.name} <span className="font-normal text-slate-500">· {roundName(row.round)}{row.score !== undefined ? ` · ${row.score}/100` : ''}</span>
+                        </button>
+                        <span className="flex flex-wrap items-center gap-1.5">
+                          {row.approved
+                            ? <Badge tone="emerald"><CheckCircle2 className="w-3.5 h-3.5" /> You said yes</Badge>
+                            : <Badge tone="rose"><XCircle className="w-3.5 h-3.5" /> You said no</Badge>}
+                          <Badge tone={next.tone}>Now: {next.label}</Badge>
+                        </span>
+                      </div>
+                      {row.opinion && <p className="text-sm text-slate-600 mt-1 line-clamp-2">{row.opinion}</p>}
+                      <p className="text-xs text-slate-400 mt-1">{whenLabel(row.at)}</p>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </section>
 
-      {/* What this reviewer has decided */}
-      <Card>
-        <CardHeader title="Your reviews" description="Your latest ratings and opinions. HR decides what happens next." />
-        {decidedByMe.length === 0 ? (
-          <EmptyState Icon={History} title="No reviews yet" description="Once you send a review, it is kept here." />
-        ) : (
-          <ul className="divide-y divide-slate-100">
-            {decidedByMe.slice(0, 15).map((row) => (
-              <li key={row.key} className="py-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm font-semibold text-slate-900">{row.c.name} <span className="font-normal text-slate-500">· {roundName(row.round)}{row.score !== undefined ? ` · ${row.score}/100` : ''}</span></span>
-                  {row.approved
-                    ? <Badge tone="emerald"><CheckCircle2 className="w-3.5 h-3.5" /> Approved</Badge>
-                    : <Badge tone="rose"><XCircle className="w-3.5 h-3.5" /> Did not approve</Badge>}
+        {/* RIGHT: my schedule */}
+        <section ref={scheduleRef} aria-label="My schedule" className={`lg:col-span-2 min-h-0 flex flex-col gap-3 scroll-mt-20 ${nextIsSoon ? 'order-first lg:order-none' : ''}`}>
+          <div className="flex-1 min-h-0 flex flex-col rounded-2xl border border-slate-200 bg-white shadow-xs">
+            <div className="px-4 sm:px-5 pt-4 pb-3 border-b border-slate-100">
+              <p className="text-base font-semibold text-slate-900">My schedule ({schedule.total})</p>
+              <p className="text-xs text-slate-500">Interviews HR booked with you.</p>
+            </div>
+            <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 py-3 space-y-4">
+              {!schedule.next ? (
+                <div className="py-6 text-center">
+                  <Calendar className="w-6 h-6 text-slate-300 mx-auto" />
+                  <p className="mt-2 text-sm font-semibold text-slate-700">Nothing booked with you</p>
+                  <p className="text-xs text-slate-500">Add your free times below and HR books into them.</p>
                 </div>
-                {row.opinion && <p className="text-sm text-slate-600 mt-1">{row.opinion}</p>}
-                <p className="text-xs text-slate-400 mt-1">{new Date(row.at).toLocaleString('en-IN')}</p>
-              </li>
-            ))}
-          </ul>
-        )}
-        {decidedByMe.length > 15 && <p className="text-xs text-slate-400 mt-3">Showing your latest 15 of {decidedByMe.length}.</p>}
-      </Card>
+              ) : (
+                <>
+                  {(() => {
+                    const intv = schedule.next;
+                    const c = candidateFor(intv.candidate_id);
+                    const soon = startsIn(intv.scheduled_at);
+                    return (
+                      <div className="p-4 rounded-2xl border border-indigo-200 bg-indigo-50/50 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-[11px] font-bold uppercase tracking-wide text-indigo-700">Next interview</p>
+                          <Badge tone={soon.tone}>{soon.text}</Badge>
+                        </div>
+                        <div>
+                          <p className="text-sm font-semibold text-slate-900">{c?.name || 'Candidate'} <span className="font-normal text-slate-500">· {roundName(intv.round)}</span></p>
+                          <p className="text-xs text-slate-500">{[c?.applied_subject, c?.applied_segment].filter(Boolean).join(' · ')}</p>
+                          <p className="text-xs text-slate-600 inline-flex items-center gap-1.5 mt-1"><Clock className="w-3.5 h-3.5 text-slate-400" /> {whenLabel(intv.scheduled_at)} · {intv.duration_minutes} min</p>
+                        </div>
+                        {intv.notes && <p className="text-xs text-slate-600 bg-white border border-slate-200 rounded-xl px-3 py-2">Note from HR: {intv.notes}</p>}
+                        <div className="flex flex-wrap gap-2">
+                          <a href={intv.meeting_link} target="_blank" rel="noreferrer" className={buttonClass('primary', 'sm')}>
+                            <Video className="w-4 h-4" /> Join meeting <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                          {c && (
+                            <button type="button" onClick={() => setReportId(c.id)} className={buttonClass('secondary', 'sm')}>
+                              <Sparkles className="w-4 h-4" /> Report
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })()}
+                  {schedule.groups.map((g) => g.items.length > 0 && (
+                    <div key={g.key}>
+                      <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500 mb-1">{SCHEDULE_LABEL[g.key]} ({g.items.length})</p>
+                      <ul className="divide-y divide-slate-100">
+                        {g.items.map((intv) => {
+                          const c = candidateFor(intv.candidate_id);
+                          return (
+                            <li key={intv.id} className="py-2.5 flex items-center justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="text-sm font-semibold text-slate-900 truncate">{c?.name || 'Candidate'}</p>
+                                <p className="text-xs text-slate-500 truncate">{whenLabel(intv.scheduled_at)} · {roundName(intv.round)}</p>
+                              </div>
+                              <span className="flex items-center gap-1 shrink-0">
+                                {c && (
+                                  <button type="button" onClick={() => setReportId(c.id)} className={`${buttonClass('ghost', 'sm')} px-2!`} aria-label={`Report for ${c.name}`} title="Report">
+                                    <Sparkles className="w-4 h-4" />
+                                  </button>
+                                )}
+                                <a href={intv.meeting_link} target="_blank" rel="noreferrer" className={`${buttonClass('ghost', 'sm')} px-2!`} aria-label="Join meeting" title="Join meeting">
+                                  <Video className="w-4 h-4" />
+                                </a>
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    </div>
+                  ))}
+                </>
+              )}
+            </div>
+          </div>
+          <AvailabilityCard schoolId={schoolId} compact />
+        </section>
+      </div>
 
       {reportId && (
         <CandidateProfileModal
@@ -372,5 +487,22 @@ export default function ReviewerHomePage() {
         />
       )}
     </>
+  );
+}
+
+/** A number at the top of the desk that opens its list. */
+function DeskStat({ label, value, hint, tone, Icon, onClick }: {
+  label: string; value: number; hint: string; tone: 'amber' | 'rose' | 'indigo' | 'emerald'; Icon: React.ComponentType<{ className?: string }>; onClick: () => void;
+}) {
+  const box = { amber: 'bg-amber-50 text-amber-700', rose: 'bg-rose-50 text-rose-700', indigo: 'bg-indigo-50 text-indigo-700', emerald: 'bg-emerald-50 text-emerald-700' }[tone];
+  return (
+    <button type="button" onClick={onClick} className="text-left bg-white border border-slate-200 rounded-2xl px-4 py-3 shadow-xs flex items-center justify-between gap-3 hover:border-indigo-300 cursor-pointer transition-colors">
+      <span className="min-w-0">
+        <span className="block text-xs sm:text-sm font-medium text-slate-500 truncate">{label}</span>
+        <span className="block text-2xl font-bold tracking-tight text-slate-900">{value}</span>
+        <span className={`block text-[11px] truncate ${tone === 'rose' ? 'text-rose-700 font-semibold' : 'text-slate-500'}`}>{hint}</span>
+      </span>
+      <span className={`hidden sm:flex w-9 h-9 rounded-xl items-center justify-center shrink-0 ${box}`}><Icon className="w-5 h-5" /></span>
+    </button>
   );
 }

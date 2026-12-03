@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { CalendarClock, Loader2, Plus, Trash2 } from 'lucide-react';
+import { CalendarClock, Loader2, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { Badge, Card, CardHeader, buttonClass, inputClass, selectClass } from '@/components/admin/ui';
 import { cutIntoSlots } from '@/lib/availability';
 import type { AvailabilitySlot } from '@/lib/types';
@@ -21,8 +21,10 @@ function today() {
 /**
  * Where a reviewer says when they are free for interviews. HR sees these times
  * when booking, so a candidate is only ever put into a time the reviewer chose.
+ * `compact` shows one line with an Edit button that opens the full form.
  */
-export default function AvailabilityCard({ schoolId }: { schoolId: string }) {
+export default function AvailabilityCard({ schoolId, compact = false }: { schoolId: string; compact?: boolean }) {
+  const [editing, setEditing] = useState(false);
   const [slots, setSlots] = useState<AvailabilitySlot[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [date, setDate] = useState(today());
@@ -94,12 +96,15 @@ export default function AvailabilityCard({ schoolId }: { schoolId: string }) {
     if (last && last.day === d) last.items.push(s); else days.push({ day: d, items: [s] });
   }
 
-  return (
-    <Card>
-      <CardHeader
-        title="Your free times for interviews"
-        description="Tell HR when you are free. They book a candidate into one of these times, and you are told here in the app."
-      />
+  const header = (
+    <CardHeader
+      title="Your free times for interviews"
+      description="Tell HR when you are free. They book a candidate into one of these times, and you are told here in the app."
+    />
+  );
+
+  const form = (
+    <>
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 items-end">
         <label className="block text-sm font-medium text-slate-700 col-span-2 sm:col-span-1">Day
           <input type="date" value={date} min={today()} onChange={(e) => setDate(e.target.value)} className={`${inputClass} mt-1`} />
@@ -152,6 +157,35 @@ export default function AvailabilityCard({ schoolId }: { schoolId: string }) {
           </div>
         )}
       </div>
-    </Card>
+    </>
+  );
+
+  if (!compact) return <Card>{header}{form}</Card>;
+
+  const free = slots.filter((s) => s.status !== 'booked').length;
+  const booked = slots.length - free;
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 flex items-center justify-between gap-3">
+      <div className="min-w-0 flex items-start gap-2.5">
+        <CalendarClock className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" />
+        <div className="min-w-0">
+          <p className="text-sm font-semibold text-slate-900">My free times</p>
+          <p className="text-xs text-slate-500">
+            {!loaded ? 'Loading…' : slots.length === 0 ? 'None added. HR books interviews into your free times.' : `${free} free ${free === 1 ? 'time' : 'times'} on ${days.length} ${days.length === 1 ? 'day' : 'days'}${booked ? `, ${booked} booked` : ''}`}
+          </p>
+        </div>
+      </div>
+      <button type="button" onClick={() => setEditing(true)} className={buttonClass('secondary', 'sm')}>
+        {slots.length ? <><Pencil className="w-3.5 h-3.5" /> Edit</> : <><Plus className="w-3.5 h-3.5" /> Add</>}
+      </button>
+      {editing && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" role="dialog" aria-modal="true" aria-label="Your free times for interviews" onClick={(e) => { if (e.target === e.currentTarget) setEditing(false); }}>
+          <div className="relative w-full max-w-3xl max-h-[90vh] overflow-y-auto">
+            <button type="button" onClick={() => setEditing(false)} aria-label="Close" className="absolute right-4 top-4 z-10 p-2 rounded-xl text-slate-500 hover:bg-slate-100 cursor-pointer"><X className="w-4 h-4" /></button>
+            <Card>{header}{form}</Card>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
