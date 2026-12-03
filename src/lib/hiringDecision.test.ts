@@ -135,7 +135,7 @@ describe('after the offer', () => {
     const r = ok(offered(), { action: 'candidate_declined', reasonKey: 'salary', note: 'Wanted 5k more' });
     expect(r.updates).toMatchObject({ rejected_by_candidate_reason_key: 'salary', rejected_by_candidate_reason: 'Wanted 5k more', rejected_by_candidate_via: 'staff', status: 'rejected' });
     const after = { ...offered(), ...(r.updates as Partial<Candidate>) };
-    expect(candidateState(after)).toMatchObject({ tab: 'rejected', label: 'Declined offer' });
+    expect(candidateState(after)).toMatchObject({ tab: 'declined', label: 'Declined offer', stepLabel: 'Offer sent' });
     expect(decide(after, { action: 'candidate_declined', reasonKey: 'salary' }, actor, NOW).ok).toBe(false);
     expect(decide(offered(), { action: 'candidate_declined', reasonKey: 'other' }, actor, NOW).ok).toBe(false);
   });

@@ -75,16 +75,18 @@ export default function CandidateTable({
 
   const rows = candidates.map((c) => {
     const state = candidateState(c);
+    // Declined and rejected people sit in their own tabs, so the status shows how far they got.
+    const closed = state.tab === 'declined' || state.tab === 'rejected';
     const score = Number(c.total_ai_score || 0);
     const band = score > 0 ? bandForScore(score, bands) : null;
-    return { c, state, score, band, creds: credentialsFromCandidate(c) };
+    return { c, state, closed, score, band, creds: credentialsFromCandidate(c) };
   });
 
   return (
     <>
       {/* Phone: one card per candidate */}
       <ul className="md:hidden divide-y divide-slate-100">
-        {rows.map(({ c, state, score, band }) => (
+        {rows.map(({ c, state, closed, score, band }) => (
           <li key={c.id} className="flex items-start">
             {selection && <span className="pl-4 pt-7">{tick(c)}</span>}
             <Link href={`/admin/candidates/${c.id}`} className="flex flex-1 min-w-0 items-start gap-3 px-4 py-4 hover:bg-slate-50">
@@ -98,7 +100,7 @@ export default function CandidateTable({
                 <span className="block text-sm text-slate-500 truncate">{[c.applied_subject, c.applied_segment?.split('(')[0].trim()].filter(Boolean).join(' · ') || 'Role not set'}</span>
                 <WorkspaceChips badge={badges[c.id]} meId={meId} />
                 <span className="flex items-center gap-2">
-                  <Badge tone={state.tone}>{state.label}</Badge>
+                  <Badge tone={closed ? 'slate' : state.tone}>{state.stepLabel}</Badge>
                   <StepDots done={state.stagesDone} total={state.stepsTotal} />
                 </span>
               </span>
@@ -133,7 +135,7 @@ export default function CandidateTable({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {rows.map(({ c, state, score, band, creds }) => (
+            {rows.map(({ c, state, closed, score, band, creds }) => (
               <tr key={c.id} className={`transition-colors ${selection?.selected.has(c.id) ? 'bg-indigo-50/60' : 'hover:bg-slate-50/80'}`}>
                 {selection && <td className="py-3.5 pl-6 pr-0">{tick(c)}</td>}
                 <td className={`py-3.5 ${selection ? 'pl-3' : 'pl-6'} pr-3`}>
@@ -159,7 +161,7 @@ export default function CandidateTable({
                   </td>
                 )}
                 <td className="py-3.5 px-3">
-                  <Badge tone={state.tone}>{state.label}</Badge>
+                  <Badge tone={closed ? 'slate' : state.tone}>{state.stepLabel}</Badge>
                   <span className="mt-2 flex items-center gap-2" title={`${state.stagesDone} of ${state.stepsTotal} test stages done`}>
                     <StepDots done={state.stagesDone} total={state.stepsTotal} small />
                     <span className="text-xs text-slate-500 whitespace-nowrap">{state.stagesDone}/{state.stepsTotal}</span>

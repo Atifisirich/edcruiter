@@ -53,7 +53,7 @@ describe('countByTab', () => {
       { ...base, status: 'rejected' },
       { ...base, shortlist_status: 'shortlisted' },
     ]);
-    expect(counts).toEqual({ in_progress: 1, ready: 1, shortlisted: 1, selected: 1, rejected: 1 });
+    expect(counts).toEqual({ in_progress: 1, ready: 1, shortlisted: 1, selected: 1, declined: 0, rejected: 1 });
   });
 });
 

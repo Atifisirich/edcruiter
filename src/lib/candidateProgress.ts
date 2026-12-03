@@ -9,7 +9,7 @@ import { stepsFor } from './interviewMode';
 
 export const TEST_STAGE_COUNT = 5;
 
-export type CandidateTab = 'in_progress' | 'ready' | 'shortlisted' | 'selected' | 'rejected';
+export type CandidateTab = 'in_progress' | 'ready' | 'shortlisted' | 'selected' | 'declined' | 'rejected';
 export type StatusTone = 'slate' | 'indigo' | 'amber' | 'emerald' | 'rose';
 
 export interface CandidateState {
@@ -19,6 +19,12 @@ export interface CandidateState {
   /** Steps finished, out of stepsTotal. For the five-stage test these are the five stages. */
   stagesDone: number;
   stepsTotal: number;
+  /**
+   * How far they got, without the outcome: "Offer sent", "Shortlisted", "Stage 3 of 5".
+   * The candidate list shows this for people who declined or were turned down,
+   * because the tab they sit in already says which.
+   */
+  stepLabel: string;
 }
 
 export const TAB_LABEL: Record<CandidateTab, string> = {
@@ -26,10 +32,11 @@ export const TAB_LABEL: Record<CandidateTab, string> = {
   ready: 'Ready to review',
   shortlisted: 'Shortlisted',
   selected: 'Selected',
-  rejected: 'Not moving forward',
+  declined: 'Declined by candidate',
+  rejected: 'Rejected by school',
 };
 
-export const TAB_ORDER: CandidateTab[] = ['in_progress', 'ready', 'shortlisted', 'selected', 'rejected'];
+export const TAB_ORDER: CandidateTab[] = ['in_progress', 'ready', 'shortlisted', 'selected', 'declined', 'rejected'];
 
 const STAGE_INDEX: Record<string, number> = {
   identity_verification: 0,
@@ -66,12 +73,12 @@ export function stepsOf(c: ProgressInput): { done: number; total: number } {
   return { done: steps.filter(finished).length, total: steps.length };
 }
 
-export function candidateState(c: ProgressInput): CandidateState {
+function stateOf(c: ProgressInput): Omit<CandidateState, 'stepLabel'> {
   const { done, total } = stepsOf(c);
 
   // A teacher who said no is out, even after being selected: "Declined offer" once an offer went, else "Withdrew".
   if (c.rejected_by_candidate_at) {
-    return { tab: 'rejected', label: c.offer_letter_sent_at ? 'Declined offer' : 'Withdrew', tone: 'rose', stagesDone: done, stepsTotal: total };
+    return { tab: 'declined', label: c.offer_letter_sent_at ? 'Declined offer' : 'Withdrew', tone: 'rose', stagesDone: done, stepsTotal: total };
   }
   if (c.status === 'hired' || c.selected_at) {
     if (c.joined_at) return { tab: 'selected', label: 'Joined', tone: 'emerald', stagesDone: done, stepsTotal: total };
@@ -105,8 +112,24 @@ export function candidateState(c: ProgressInput): CandidateState {
   };
 }
 
+/** How far someone got, leaving out whether they then said no or were turned down. */
+function stepLabelOf(c: ProgressInput, done: number, total: number): string {
+  if (c.offer_letter_sent_at) return 'Offer sent';
+  if (c.status === 'hired' || c.selected_at) return 'Selected';
+  if (c.shortlist_status === 'shortlisted' || c.status === 'passed') return 'Shortlisted';
+  if (done >= total) return 'Test finished';
+  if (done === 0) return 'Invited';
+  return `${(c.interview_mode ?? 'five_stage') === 'five_stage' ? 'Stage' : 'Step'} ${done + 1} of ${total}`;
+}
+
+export function candidateState(c: ProgressInput): CandidateState {
+  const s = stateOf(c);
+  const closed = s.tab === 'declined' || s.tab === 'rejected';
+  return { ...s, stepLabel: closed ? stepLabelOf(c, s.stagesDone, s.stepsTotal) : s.label };
+}
+
 export function countByTab(candidates: ProgressInput[]): Record<CandidateTab, number> {
-  const counts: Record<CandidateTab, number> = { in_progress: 0, ready: 0, shortlisted: 0, selected: 0, rejected: 0 };
+  const counts: Record<CandidateTab, number> = { in_progress: 0, ready: 0, shortlisted: 0, selected: 0, declined: 0, rejected: 0 };
   for (const c of candidates) counts[candidateState(c).tab] += 1;
   return counts;
 }

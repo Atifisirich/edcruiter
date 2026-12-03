@@ -365,7 +365,7 @@ export default function HiringOverview() {
             { label: 'Selected by school', value: outcomes.selected, tone: 'emerald' as const },
             { label: 'Offer letters sent', value: outcomes.offers, tone: 'indigo' as const },
             { label: 'Declined by candidate', value: outcomes.declined, tone: 'amber' as const },
-            { label: 'Not moving forward', value: outcomes.rejected, tone: 'rose' as const },
+            { label: 'Rejected by school', value: outcomes.rejected, tone: 'rose' as const },
           ].map((o) => (
             <div key={o.label} className="rounded-xl border border-slate-200 p-4">
               <Badge tone={o.tone}>{o.label}</Badge>
