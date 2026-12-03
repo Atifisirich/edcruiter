@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   Video, CheckCircle2, XCircle, Clock, Sparkles, Calendar, ExternalLink, Loader2, ClipboardCheck,
@@ -14,6 +14,7 @@ import { useReviewAccess } from '@/components/reviewer/useReviewAccess';
 import BrandMark from '@/components/shared/BrandMark';
 import NotificationBell from '@/components/shared/NotificationBell';
 import AvailabilityCard from '@/components/reviewer/AvailabilityCard';
+import { AdminContext } from '@/components/admin/adminContext';
 import { Badge, Card, CardHeader, EmptyState, PageHeader, StatCard, buttonClass, inputClass } from '@/components/admin/ui';
 
 /**
@@ -42,6 +43,8 @@ function startsIn(iso: string): { text: string; tone: 'amber' | 'indigo' | 'slat
 
 export default function ReviewerHomePage() {
   const access = useReviewAccess();
+  // Inside the dashboard frame the side panel and top bar are already there.
+  const inShell = useContext(AdminContext) !== null;
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -181,7 +184,7 @@ export default function ReviewerHomePage() {
     </header>
   );
 
-  const shell = (body: React.ReactNode) => (
+  const shell = (body: React.ReactNode) => inShell ? <div className="space-y-6">{body}</div> : (
     <div className="min-h-screen bg-slate-50">
       {topBar}
       <main className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">{body}</main>

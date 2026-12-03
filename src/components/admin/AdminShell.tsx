@@ -78,6 +78,8 @@ const NAV: { title: string; items: NavItem[] }[] = [
 
 function isActive(pathname: string, href: string): boolean {
   if (href === '/admin') return pathname === '/admin';
+  // My reviews lives at /reviewer/<anything> (rm, ih, me, home).
+  if (href.startsWith('/reviewer/')) return pathname.startsWith('/reviewer/');
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
