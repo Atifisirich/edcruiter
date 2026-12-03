@@ -4,7 +4,7 @@ import NotificationBell from '@/components/shared/NotificationBell';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { KeyRound, AlarmClock, Activity, Briefcase, CalendarCheck2, CheckCircle2, ClipboardCheck, ChevronDown, CloudUpload, FileCheck2, LayoutDashboard, LogOut, Menu, MessageSquare, PhoneCall, Plus, Settings, ShieldCheck, TriangleAlert, UserPlus, Users, UsersRound, X, XCircle, Globe, BarChart3, Wallet, FileText, ReceiptIndianRupee, Store } from 'lucide-react';
+import { KeyRound, AlarmClock, Activity, Briefcase, CalendarCheck2, CheckCircle2, ClipboardCheck, ChevronDown, CloudUpload, FileCheck2, LayoutDashboard, LogOut, Menu, MessageSquare, MessagesSquare, PhoneCall, Plus, Settings, ShieldCheck, TriangleAlert, UserPlus, Users, UsersRound, X, XCircle, Globe, BarChart3, Wallet, FileText, ReceiptIndianRupee, Store } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import BrandMark from '@/components/shared/BrandMark';
 import PaymentReminder from '@/components/admin/callSpend/PaymentReminder';
@@ -42,6 +42,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
       { href: '/admin', label: 'Overview', Icon: LayoutDashboard, for: ['admin', 'hr', 'reviewer'] },
       { href: '/admin/candidates', label: 'Candidates', Icon: Users, for: ['admin', 'hr', 'reviewer'] },
       { href: '/admin/follow-ups', label: 'My follow-ups', Icon: AlarmClock, for: ['admin', 'hr', 'reviewer'] },
+      { href: '/admin/chats', label: 'WhatsApp chats', Icon: MessagesSquare, for: ['admin', 'hr'] },
       { href: '/admin/leads', label: 'Lead screening', Icon: PhoneCall, for: ['admin', 'hr'] },
       { href: '/reviewer/me', label: 'My reviews', Icon: ClipboardCheck, for: ['reviewer'], managementToo: true },
       { href: '/admin/jobs', label: 'Vacancies', Icon: Briefcase, for: ['admin', 'hr'] },
@@ -56,7 +57,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
     items: [
       { href: '/admin/tests', label: 'AI tests', Icon: FileCheck2, for: ['admin', 'hr'] },
       { href: '/admin/policies', label: 'Policies', Icon: ShieldCheck, for: ['admin', 'hr'], hrNeedsPolicySwitch: true },
-      { href: '/admin/whatsapp', label: 'WhatsApp', Icon: MessageSquare, for: ['admin'], notForManagement: true },
+      { href: '/admin/whatsapp', label: 'WhatsApp number', Icon: MessageSquare, for: ['admin'], notForManagement: true },
     ],
   },
   {

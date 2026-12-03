@@ -1102,6 +1102,10 @@ class DB {
     return this.data.whatsappMessages?.find((m) => m.wa_message_id === waMessageId);
   }
 
+  getAllWhatsAppMessages(): WhatsAppMessageLog[] {
+    return this.data.whatsappMessages || [];
+  }
+
   getWhatsAppMessagesBySchool(schoolId: string): WhatsAppMessageLog[] {
     return (this.data.whatsappMessages || []).filter((m) => m.school_id === schoolId);
   }
@@ -1123,7 +1127,7 @@ class DB {
     for (const m of this.data.whatsappMessages || []) {
       if (m.school_id !== schoolId) continue;
       if (new Date(m.created_at).getTime() < cutoff) continue;
-      if (m.status === 'skipped_no_consent') continue;
+      if (m.status === 'skipped_no_consent' || m.direction === 'in') continue;
       recipients.add(m.to_e164);
     }
     return recipients.size;
@@ -1153,8 +1157,13 @@ class DB {
 
   revokeConsent(candidateId: string, channel: MessagingConsent['channel']) {
     const existing = this.getConsent(candidateId, channel);
-    if (!existing) return;
-    this.setConsent({ ...existing, granted: false, revoked_at: new Date().toISOString() });
+    const at = new Date().toISOString();
+    // A STOP from someone with no consent on file is still kept, so nobody messages them later.
+    if (!existing) {
+      this.setConsent({ candidate_id: candidateId, channel, granted: false, source: 'reply', wording_version: 'stop', granted_at: at, revoked_at: at });
+      return;
+    }
+    this.setConsent({ ...existing, granted: false, revoked_at: at });
   }
 
   // --- Open messaging window (WhatsApp's 24h free-form allowance) ---

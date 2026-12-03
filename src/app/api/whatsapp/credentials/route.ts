@@ -37,8 +37,10 @@ export async function POST(req: NextRequest) {
     }
 
     const { phone_number_id, waba_id, token, display_number, display_name } = body;
-    if (!phone_number_id || !waba_id || !token) {
-      return NextResponse.json({ error: 'phone_number_id, waba_id and token are all required.' }, { status: 400 });
+    // The token may be left blank when the school's number was added to
+    // Edcruiter's own Meta business: the platform token then sends for it.
+    if (!phone_number_id || !waba_id || (!token && !process.env.WHATSAPP_TOKEN)) {
+      return NextResponse.json({ error: 'The phone number ID and WhatsApp Business Account ID are required (and the access token, unless Edcruiter manages the number).' }, { status: 400 });
     }
 
     const e164 = toWhatsAppE164(display_number || '') || '';
@@ -50,7 +52,7 @@ export async function POST(req: NextRequest) {
         provider: 'school_waba',
         waba_id,
         phone_number_id,
-        token_encrypted: encryptSecret(token),
+        ...(token ? { token_encrypted: encryptSecret(token) } : {}),
         status: 'credentials_saved',
         saved_at: new Date().toISOString()
       }

@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { ChevronRight, Copy } from 'lucide-react';
+import { ChevronRight, Copy, MessageCircle } from 'lucide-react';
 import type { Candidate } from '@/lib/types';
 import { credentialsFromCandidate } from '@/lib/credentials';
 import { bandForScore, type ShortlistBand } from '@/lib/shortlistBands';
@@ -195,6 +195,16 @@ export default function CandidateTable({
                       >
                         <Copy className="w-4 h-4" />
                       </button>
+                    )}
+                    {!compact && c.phone && (
+                      <Link
+                        href={`/admin/chats?candidate=${encodeURIComponent(c.id)}`}
+                        className={`${buttonClass('ghost', 'sm')} px-2! text-emerald-700`}
+                        title="Open the WhatsApp chat"
+                        aria-label={`WhatsApp chat with ${c.name}`}
+                      >
+                        <MessageCircle className="w-4 h-4" />
+                      </Link>
                     )}
                     <Link href={`/admin/candidates/${c.id}`} className={buttonClass('secondary', 'sm')} aria-label={`View report for ${c.name}`}>
                       {compact ? <ChevronRight className="w-4 h-4" /> : (

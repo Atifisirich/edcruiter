@@ -806,7 +806,9 @@ export interface WhatsAppHiringConfig {
 }
 
 export type WhatsAppMessageStatus =
-  | 'queued' | 'sent' | 'delivered' | 'read' | 'failed' | 'skipped_no_consent';
+  | 'queued' | 'sent' | 'delivered' | 'read' | 'failed' | 'skipped_no_consent'
+  /** An inbound message from the teacher. */
+  | 'received';
 
 export interface WhatsAppMessageLog {
   id: string;
@@ -824,6 +826,22 @@ export interface WhatsAppMessageLog {
   updated_at: string;
   /** Set when the recipient replies — free-form sends are allowed until this passes. */
   window_expires_at?: string;
+  /**
+   * 'in' for a message the teacher sent us; missing or 'out' for one we sent.
+   * For an inbound message `to_e164` holds the teacher's number (the other
+   * side of the chat), so a chat is always "every row with this to_e164".
+   */
+  direction?: 'out' | 'in';
+  /** The words as the teacher sees them: typed text, or the filled-in template. */
+  text?: string;
+  /** Who on the hiring team sent it, for messages sent from the inbox. */
+  sender?: { id: string; name: string };
+  /** The name on the teacher's WhatsApp profile, from an inbound message. */
+  contact_name?: string;
+  /** A photo, document, voice note or video the teacher sent. Downloaded on demand through /api/whatsapp/media. */
+  media?: { kind: 'image' | 'document' | 'audio' | 'video' | 'sticker'; media_id: string; mime?: string; filename?: string; caption?: string };
+  /** When someone on the hiring team opened the chat after this inbound message arrived. */
+  staff_read_at?: string;
 }
 
 /**
@@ -1158,7 +1176,8 @@ export interface AppNotification {
   school_id: string;
   user_id: string;
   kind: 'access_request' | 'access_decided' | 'interview_scheduled' | 'interview_cancelled' | 'review_allocated' | 'review_submitted' | 'pay_approval' | 'pay_decided'
-    | 'note_mention' | 'handover_request' | 'handover_decided' | 'candidate_assigned' | 'follow_up_due' | 'offer_answered';
+    | 'note_mention' | 'handover_request' | 'handover_decided' | 'candidate_assigned' | 'follow_up_due' | 'offer_answered'
+    | 'whatsapp_reply';
   title: string;
   body: string;
   /** Where the notice takes them. */

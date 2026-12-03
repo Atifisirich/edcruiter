@@ -1,6 +1,8 @@
 import { createHmac, timingSafeEqual } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
+import { recordInbound, schoolForInbound } from '@/lib/whatsappInbox';
+import type { WhatsAppMessageLog } from '@/lib/types';
 
 /**
  * Meta's callback for delivery receipts and inbound replies. Unauthenticated
@@ -35,14 +37,30 @@ function verifySignature(raw: string, signatureHeader: string | null): boolean {
 
 const STOP_WORDS = new Set(['stop', 'unsubscribe', 'opt out', 'optout', 'remove me']);
 
+type InboundMedia = { id?: string; mime_type?: string; caption?: string; filename?: string };
+type InboundPayloadMessage = {
+  id?: string;
+  from?: string;
+  timestamp?: string;
+  type?: string;
+  text?: { body?: string };
+  image?: InboundMedia; document?: InboundMedia; audio?: InboundMedia; video?: InboundMedia; sticker?: InboundMedia;
+  button?: { text?: string };
+  interactive?: { button_reply?: { title?: string }; list_reply?: { title?: string } };
+  location?: { name?: string; address?: string; latitude?: number; longitude?: number };
+  contacts?: { name?: { formatted_name?: string }; phones?: { phone?: string }[] }[];
+};
+
 /** Minimal shape of a WhatsApp Cloud API webhook delivery — only the fields this route reads. */
 interface WhatsAppWebhookPayload {
   entry?: {
     id?: string;
     changes?: {
       value?: {
+        metadata?: { phone_number_id?: string; display_phone_number?: string };
+        contacts?: { wa_id?: string; profile?: { name?: string } }[];
         statuses?: { id?: string; status?: string; errors?: { code?: number; title?: string }[] }[];
-        messages?: { from?: string; type?: string; text?: { body?: string } }[];
+        messages?: InboundPayloadMessage[];
       };
     }[];
   }[];
@@ -54,6 +72,7 @@ export async function POST(req: NextRequest) {
   const raw = await req.text();
 
   if (!verifySignature(raw, req.headers.get('x-hub-signature-256'))) {
+    console.warn('WhatsApp webhook: signature did not match (check META_APP_SECRET).');
     return new Response('Bad signature', { status: 401 });
   }
 
@@ -64,9 +83,14 @@ export async function POST(req: NextRequest) {
     return new Response('Bad JSON', { status: 400 });
   }
 
-  // Respond fast; Meta retries on slow or failing responses and can
-  // eventually unsubscribe a webhook that keeps timing out.
-  queueMicrotask(() => processWebhookPayload(payload).catch((e) => console.error('WhatsApp webhook processing error:', e)));
+  // Processed before answering: on Cloud Run work left running after the
+  // response may never finish, and a lost reply is worse than a slower ack.
+  // Saving a message is quick, well inside Meta's timeout.
+  try {
+    await processWebhookPayload(payload);
+  } catch (e) {
+    console.error('WhatsApp webhook processing error:', e);
+  }
 
   return NextResponse.json({ received: true });
 }
@@ -74,16 +98,6 @@ export async function POST(req: NextRequest) {
 async function processWebhookPayload(payload: WhatsAppWebhookPayload) {
   for (const entry of payload?.entry ?? []) {
     const wabaId: string | undefined = entry?.id;
-    // A dedicated (school_waba) school is unambiguous from the WABA id
-    // alone. The platform's shared WABA is not — many schools send from it,
-    // so which school an *inbound* reply belongs to can only be resolved
-    // per-message, by matching the sender's phone number; see
-    // handleInboundMessage. Delivery-status events don't have this problem
-    // at all (handleStatus resolves the school from the original outbound
-    // message log row, which already recorded the right school_id).
-    const dedicatedSchool = wabaId ? db.getSchoolByWabaId(wabaId) : undefined;
-    const isSharedWaba = !dedicatedSchool && !!wabaId && db.isPlatformSharedWaba(wabaId);
-
     for (const change of entry?.changes ?? []) {
       const value = change?.value;
       if (!value) continue;
@@ -92,10 +106,31 @@ async function processWebhookPayload(payload: WhatsAppWebhookPayload) {
         await handleStatus(status);
       }
       for (const message of value.messages ?? []) {
-        await handleInboundMessage(dedicatedSchool, isSharedWaba, message);
+        const profile = value.contacts?.find((c) => c.wa_id === message.from)?.profile?.name;
+        handleInboundMessage(value.metadata?.phone_number_id, wabaId, message, profile);
       }
     }
   }
+}
+
+/** The words of an inbound message, whatever kind it is. */
+function inboundText(m: InboundPayloadMessage): string | undefined {
+  if (m.text?.body) return m.text.body;
+  if (m.button?.text) return m.button.text;
+  if (m.interactive) return m.interactive.button_reply?.title || m.interactive.list_reply?.title;
+  if (m.location) return `Location: ${[m.location.name, m.location.address].filter(Boolean).join(', ') || `${m.location.latitude}, ${m.location.longitude}`}`;
+  if (m.contacts?.length) return `Contact: ${m.contacts.map((c) => `${c.name?.formatted_name || ''} ${c.phones?.[0]?.phone || ''}`.trim()).join('; ')}`;
+  if (m.type === 'reaction') return undefined;
+  if (!['image', 'document', 'audio', 'video', 'sticker'].includes(m.type || '')) return `(A ${m.type || 'message'} WhatsApp cannot show here.)`;
+  return undefined;
+}
+
+function inboundMedia(m: InboundPayloadMessage): WhatsAppMessageLog['media'] {
+  const kind = m.type as NonNullable<WhatsAppMessageLog['media']>['kind'];
+  if (!['image', 'document', 'audio', 'video', 'sticker'].includes(kind)) return undefined;
+  const media = m[kind];
+  if (!media?.id) return undefined;
+  return { kind, media_id: media.id, mime: media.mime_type, filename: media.filename, caption: media.caption };
 }
 
 async function handleStatus(status: { id?: string; status?: string; errors?: { code?: number; title?: string }[] }) {
@@ -123,27 +158,27 @@ async function handleStatus(status: { id?: string; status?: string; errors?: { c
   }
 }
 
-async function handleInboundMessage(
-  dedicatedSchool: ReturnType<typeof db.getSchoolByWabaId>,
-  isSharedWaba: boolean,
-  message: { from?: string; type?: string; text?: { body?: string } }
-) {
-  if (!message?.from) return;
+function handleInboundMessage(phoneNumberId: string | undefined, wabaId: string | undefined, message: InboundPayloadMessage, profileName?: string) {
+  if (!message?.from || !message.id) return;
+  if (message.type === 'reaction') return;
 
-  const resolved = dedicatedSchool
-    ? (() => {
-        const candidate = db.findCandidateByIdentifier(message.from!, dedicatedSchool.id);
-        return candidate ? { candidate, school: dedicatedSchool } : undefined;
-      })()
-    : isSharedWaba
-      ? db.findCandidateOnSharedWaba(message.from)
-      : undefined;
+  const school = schoolForInbound(phoneNumberId, wabaId, message.from);
+  if (!school) {
+    console.warn('WhatsApp webhook: a reply came from a number no school knows; not saved.');
+    return;
+  }
 
-  if (!resolved) return;
-  const { candidate, school } = resolved;
-
-  const windowExpiry = new Date(Date.now() + 24 * 60 * 60_000).toISOString();
-  db.openMessageWindow(school.id, candidate.id, windowExpiry);
+  const saved = recordInbound(school, {
+    wa_message_id: message.id,
+    from: message.from,
+    at: message.timestamp ? new Date(Number(message.timestamp) * 1000).toISOString() : new Date().toISOString(),
+    profile_name: profileName,
+    text: inboundText(message),
+    media: inboundMedia(message),
+  });
+  if (!saved?.candidate_id) return;
+  const candidate = db.getCandidateById(school.id, saved.candidate_id);
+  if (!candidate) return;
 
   const text = (message.text?.body || '').trim().toLowerCase();
   if (STOP_WORDS.has(text)) {

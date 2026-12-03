@@ -55,7 +55,7 @@ export const TEMPLATE_CATALOG: Record<TemplateName, { bodyParams: number; hasUrl
 
 export class WhatsAppConfigError extends Error {}
 
-type Credentials = { phoneNumberId: string; token: string };
+export type Credentials = { phoneNumberId: string; token: string };
 
 /**
  * Resolves the phone number ID and access token to send as. A school on the
@@ -70,10 +70,13 @@ export function resolveCredentials(school: School): Credentials {
   }
 
   if (wa.provider === 'school_waba') {
-    if (!wa.phone_number_id || !wa.token_encrypted) {
+    // A school's own number that sits in Edcruiter's Meta business needs no
+    // token of its own: the platform's system-user token can send for it.
+    const token = wa.token_encrypted ? decryptSecret(wa.token_encrypted) : process.env.WHATSAPP_TOKEN;
+    if (!wa.phone_number_id || !token) {
       throw new WhatsAppConfigError('WhatsApp credentials are incomplete for this school.');
     }
-    return { phoneNumberId: wa.phone_number_id, token: decryptSecret(wa.token_encrypted) };
+    return { phoneNumberId: wa.phone_number_id, token };
   }
 
   const phoneNumberId = wa.phone_number_id || process.env.WHATSAPP_PHONE_NUMBER_ID;
@@ -364,4 +367,104 @@ export async function verifyPhoneNumber(creds: Credentials): Promise<
   } catch (e) {
     return { ok: false, detail: e instanceof Error ? e.message : 'Network error contacting Meta.' };
   }
+}
+
+// --- The WhatsApp inbox: typed replies and any approved template, sent by a person on the hiring team. ---
+
+/** The WhatsApp Business Account a school's templates live in: its own, or Edcruiter's shared one. */
+export function wabaIdFor(school: School): string | undefined {
+  const wa = school.whatsapp_hiring;
+  if (!wa) return undefined;
+  return wa.provider === 'school_waba' ? wa.waba_id : process.env.WHATSAPP_WABA_ID;
+}
+
+/** A read from Meta's Graph API with this school's token. */
+export async function graphGet<T>(creds: Credentials, path: string): Promise<{ ok: true; data: T } | { ok: false; title: string }> {
+  const res = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${path}`, { headers: { Authorization: `Bearer ${creds.token}` } });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = (json as { error?: { message?: string; error_user_msg?: string } }).error;
+    return { ok: false, title: err?.error_user_msg || err?.message || `HTTP ${res.status}` };
+  }
+  return { ok: true, data: json as T };
+}
+
+/** A write to Meta's Graph API with this school's token. */
+export async function graphPost<T>(creds: Credentials, path: string, body: Record<string, unknown>): Promise<{ ok: true; data: T } | { ok: false; title: string }> {
+  const res = await fetch(`https://graph.facebook.com/${GRAPH_VERSION}/${path}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${creds.token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = (json as { error?: { message?: string; error_user_msg?: string; error_data?: { details?: string } } }).error;
+    return { ok: false, title: err?.error_user_msg || err?.error_data?.details || err?.message || `HTTP ${res.status}` };
+  }
+  return { ok: true, data: json as T };
+}
+
+export interface InboxTemplateSend {
+  name: string;
+  language: string;
+  bodyVars: string[];
+  headerVars?: string[];
+  /** Values for URL buttons that end in a variable, by the button's position. */
+  buttonVars?: { index: number; text: string }[];
+}
+
+/**
+ * Sends one message from the inbox and logs it with its words and sender.
+ * The caller has already checked the 24-hour window, consent and the daily
+ * limit (see whatsappInbox.ts); this only talks to Meta and keeps the record.
+ */
+export async function sendFromInbox(params: {
+  school: School;
+  toE164: string;
+  candidateId?: string;
+  sender: { id: string; name: string };
+  /** The words as the teacher will see them. */
+  text: string;
+  template?: InboxTemplateSend;
+}): Promise<{ ok: true; message: WhatsAppMessageLog } | { ok: false; error: string }> {
+  let creds: Credentials;
+  try {
+    creds = resolveCredentials(params.school);
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : 'WhatsApp is not set up for this school.' };
+  }
+
+  const t = params.template;
+  const row = await startLogRow(params.school, params.candidateId, params.toE164, t ? t.name : 'freeform', t ? t.bodyVars : [params.text]);
+  db.updateWhatsAppMessage(row.id, { direction: 'out', text: params.text, sender: params.sender });
+
+  let body: Record<string, unknown>;
+  if (t) {
+    const components: Record<string, unknown>[] = [];
+    if (t.headerVars?.length) components.push({ type: 'header', parameters: t.headerVars.map((text) => ({ type: 'text', text })) });
+    if (t.bodyVars.length) components.push({ type: 'body', parameters: t.bodyVars.map((text) => ({ type: 'text', text })) });
+    for (const b of t.buttonVars ?? []) {
+      components.push({ type: 'button', sub_type: 'url', index: String(b.index), parameters: [{ type: 'text', text: b.text }] });
+    }
+    body = { messaging_product: 'whatsapp', to: params.toE164, type: 'template', template: { name: t.name, language: { code: t.language }, ...(components.length ? { components } : {}) } };
+  } else {
+    body = { messaging_product: 'whatsapp', to: params.toE164, type: 'text', text: { body: params.text, preview_url: true } };
+  }
+
+  const result = await callGraph(creds, body);
+  await finishLogRow({ ...row, attempts: 0 }, result);
+  const saved = db.getWhatsAppMessagesBySchool(params.school.id).find((m) => m.id === row.id)!;
+  return result.ok ? { ok: true, message: saved } : { ok: false, error: friendlyGraphError(result.code, result.title) };
+}
+
+/** Meta's error, in words a recruiter can act on. */
+export function friendlyGraphError(code: number, title: string): string {
+  if (code === 131047) return 'More than 24 hours have passed since the teacher last wrote. Send a template instead.';
+  if (code === 131026) return 'This number cannot receive WhatsApp messages (it may not be on WhatsApp).';
+  if (code === 131056) return 'Too many messages to this number in a short time. Wait a little and try again.';
+  if (code === 132001) return 'Meta does not have this template in that language, or it is not approved yet.';
+  if (code === 132000) return 'The template needs a different number of values. Fill every blank.';
+  if (code === 131051) return 'This kind of message is not supported.';
+  if (code === 190) return 'The WhatsApp access token has expired. Reconnect WhatsApp in settings.';
+  return title || 'WhatsApp did not accept the message.';
 }

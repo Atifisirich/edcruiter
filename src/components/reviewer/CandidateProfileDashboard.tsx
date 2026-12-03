@@ -3,9 +3,10 @@
 import OfferTermsCard from './OfferTermsCard';
 import React, { useEffect, useRef, useState } from 'react';
 import { copyApplicationMessage } from '@/components/admin/copyApplication';
+import Link from 'next/link';
 import {
   ArrowLeft, Check, CheckCircle2, ClipboardList, Clock, Copy, ExternalLink, FileText,
-  Flag, Loader2, MessageSquareQuote, Mic, Printer, ShieldAlert, ShieldCheck, Sparkles, StickyNote, UserRound, Video, X
+  Flag, Loader2, MessageCircle, MessageSquareQuote, Mic, Printer, ShieldAlert, ShieldCheck, Sparkles, StickyNote, UserRound, Video, X
 } from 'lucide-react';
 import { AiInterview, Candidate, EvaluationRecord, ProctoringEvent, StageAttempt, StageResult } from '@/lib/types';
 import { SLOKA_DEFAULT_STAGES } from '@/lib/defaultData';
@@ -350,6 +351,15 @@ export default function CandidateProfileDashboard({
               {copiedLink ? <Check className="w-3.5 h-3.5 text-indigo-600" /> : <Copy className="w-3.5 h-3.5" />}
               {copiedLink ? 'Message copied' : 'Copy sign-in message'}
             </button>
+            {candidate?.phone && (
+              <Link
+                href={`/admin/chats?candidate=${encodeURIComponent(candidate.id)}`}
+                title="Open the WhatsApp chat with this teacher"
+                className="px-3 py-1.5 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-semibold flex items-center gap-1.5 hover:bg-emerald-100 print:hidden"
+              >
+                <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
+              </Link>
+            )}
             <button
               type="button"
               onClick={() => window.print()}
