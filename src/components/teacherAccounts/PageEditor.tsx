@@ -24,7 +24,7 @@ const blankStudy = (): Study => ({ id: newId(), degree: '', institution: '', yea
 const blankCert = (): Certificate => ({ id: newId(), name: '', issuer: '', year: '', score: '' });
 
 /** A square JPEG of the middle of the picture, 320 px, as a data URL. */
-function squarePhoto(file: File): Promise<string> {
+export function squarePhoto(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(file);
     const img = new Image();

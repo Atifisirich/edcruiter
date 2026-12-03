@@ -281,6 +281,9 @@ export default function SuperAdminPage() {
         <Link href="/superadmin/fairs" className="px-4 py-2.5 rounded-xl text-sm font-bold bg-indigo-600 text-white hover:bg-indigo-700">
           Hiring fairs
         </Link>
+        <Link href="/superadmin/network" className="px-4 py-2.5 rounded-xl text-sm font-bold bg-white border border-slate-300 text-slate-800 hover:bg-slate-50">
+          Teacher network
+        </Link>
 
         {/* Support mode lives on each school below: "Open workspace". */}
         <div className="flex items-start gap-2.5 bg-amber-50 p-3.5 rounded-2xl border border-amber-200 max-w-sm">

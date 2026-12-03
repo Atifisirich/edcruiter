@@ -10,6 +10,7 @@ import { notFound } from 'next/navigation';
 import type { NextRequest } from 'next/server';
 import { cache } from 'react';
 import { Award, BadgeCheck, Briefcase, GraduationCap, Languages, MapPin, PlayCircle, Sparkles } from 'lucide-react';
+import PeopleSay from '@/components/network/PeopleSay';
 import { db } from '@/lib/db';
 import { jobDates, videoEmbedUrl } from '@/lib/network/page';
 import { viewPage, type PageView } from '@/lib/network/service';
@@ -172,13 +173,7 @@ export default async function TeacherPagePage({ params }: Props) {
         </Section>
       )}
 
-      {view.skills.length > 0 && (
-        <Section title="Skills" Icon={Sparkles}>
-          <ul className="flex flex-wrap gap-2">
-            {view.skills.map((s) => <li key={s} className="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-sm">{s}</li>)}
-          </ul>
-        </Section>
-      )}
+      <PeopleSay handle={view.handle} name={view.name} />
 
       <footer className="text-center text-sm text-slate-500 pt-2">
         Teachers: <Link href="/teacher/account" className="text-indigo-700 font-semibold">make your own free profile on Edcruiter</Link>

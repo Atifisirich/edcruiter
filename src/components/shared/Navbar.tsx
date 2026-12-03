@@ -38,6 +38,7 @@ export default function Navbar() {
     { label: 'Home', href: '/' },
     { label: 'How It Works', href: '/#workflow' },
     { label: 'Teaching Jobs', href: '/jobs', badge: 'New' },
+    { label: 'Schools', href: '/schools' },
     { label: 'Get a quote', href: '/contact#book-demo' },
     { label: 'About', href: '/about' },
     { label: 'Contact', href: '/contact' },

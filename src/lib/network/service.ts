@@ -15,6 +15,8 @@ import { PASS_MARK } from '../fairs/service';
 import { ApiError } from '../teacherAccounts/service';
 import type { Teacher, TeacherProfile, TeacherStore } from '../teacherAccounts/types';
 import { cleanPageInput, completeness, handleFromName, PageInputError, type TeacherPage } from './page';
+import { passedCourses } from './courses';
+import { getNetworkStore } from './records';
 import type { PageStore } from './store';
 
 export type Viewer = 'owner' | 'school' | 'public';
@@ -112,6 +114,14 @@ export async function badgesOf(teacher: Teacher): Promise<Badge[]> {
     } catch (e) {
       // A badge is a nice extra: never fail the page for it.
       console.warn('[network] badges:', e instanceof Error ? e.message : e);
+    }
+  }
+  const net = getNetworkStore();
+  if (net) {
+    try {
+      for (const c of await passedCourses(net, teacher.id)) badges.push({ id: `course:${c.certificate_id}`, label: `Course: ${c.title}` });
+    } catch (e) {
+      console.warn('[network] course badges:', e instanceof Error ? e.message : e);
     }
   }
   return badges;
