@@ -4,11 +4,11 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Flag, Link2, Loader2, MessageCircle, Send, ThumbsUp, Trash2, Users } from 'lucide-react';
+import { Bookmark, Briefcase, Flag, Link2, Loader2, MapPin, MessageCircle, Send, Sparkles, ThumbsUp, Trash2, UserPlus, Users } from 'lucide-react';
+import { openedJob, SchoolLogo, type TeacherJob } from '@/components/network/jobsUi';
 import { buttonClass, inputClass, selectClass } from '@/components/admin/ui';
 import { netApi, NetApiError, timeAgo } from '@/components/network/api';
 import { ErrorNote } from '@/components/teacherAccounts/parts';
-import TeacherNav from '@/components/network/TeacherNav';
 
 interface Author { name: string; handle: string | null; photo: string; headline: string; school_id?: string }
 interface Group { id: string; name: string; type: string }
@@ -16,7 +16,12 @@ interface Post {
   id: string; group: Group | null; author: Author; mine: boolean; text: string; link: string; created_at: string;
   helpful: number; i_found_helpful: boolean; comments: { id: string; author: Author; mine: boolean; text: string; created_at: string }[];
 }
-interface Feed { posts: Post[]; more: boolean; groups: Group[]; my_groups: string[]; suggested: string[]; me: { name: string; handle: string | null; verified: boolean } }
+interface Person { teacher_id: string; name: string; handle: string | null; photo: string; headline: string }
+interface Feed {
+  posts: Post[]; more: boolean; groups: Group[]; my_groups: string[]; suggested: string[];
+  me: { name: string; handle: string | null; verified: boolean; photo?: string; headline?: string; location?: string };
+  promoted?: TeacherJob | null; jobs_for_you?: TeacherJob[]; people?: Person[];
+}
 
 const TYPE_LABEL: Record<string, string> = { subject: 'Subjects', level: 'School level', board: 'Boards', city: 'Cities', topic: 'Topics' };
 
@@ -90,17 +95,27 @@ export default function NetworkPage() {
   };
 
   return (
-    <>
-    <TeacherNav />
-    <div className="max-w-6xl mx-auto px-4 py-8 grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-6">
-      <aside className="space-y-5 lg:sticky lg:top-24 lg:self-start">
-        <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-2">
-          <p className="font-bold text-slate-900">{data.me.name}</p>
-          {data.me.handle
-            ? <Link href={`/t/${data.me.handle}`} className="text-sm text-indigo-700 font-semibold">My profile page</Link>
-            : <Link href="/teacher/account" className="text-sm text-indigo-700 font-semibold">Make your profile page visible</Link>}
+    <div className="max-w-6xl mx-auto px-3 sm:px-4 py-6 grid grid-cols-1 md:grid-cols-[225px_1fr] xl:grid-cols-[225px_1fr_300px] gap-5">
+      <aside className="space-y-3 md:sticky md:top-20 md:self-start">
+        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+          <div className="h-14 bg-gradient-to-r from-indigo-500 via-indigo-400 to-sky-400" />
+          <div className="px-4 pb-4 -mt-8 space-y-1">
+            <div className="w-16 h-16 rounded-full border-2 border-white bg-indigo-100 text-indigo-700 text-2xl font-bold flex items-center justify-center overflow-hidden">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {data.me.photo ? <img src={data.me.photo} alt="" className="w-full h-full object-cover" /> : data.me.name.charAt(0).toUpperCase()}
+            </div>
+            <p className="font-bold text-slate-900 pt-1">{data.me.handle ? <Link href={`/t/${data.me.handle}`} className="hover:underline">{data.me.name}</Link> : data.me.name}</p>
+            {data.me.headline && <p className="text-xs text-slate-600">{data.me.headline}</p>}
+            {data.me.location && <p className="text-xs text-slate-500">{data.me.location}</p>}
+          </div>
+          <div className="border-t border-slate-100 text-xs">
+            {data.me.handle
+              ? <Link href={`/t/${data.me.handle}`} className="block px-4 py-2.5 font-semibold text-slate-700 hover:bg-slate-50">View my profile</Link>
+              : <Link href="/teacher/account" className="block px-4 py-2.5 font-semibold text-indigo-700 hover:bg-slate-50">Make your profile page visible</Link>}
+            <Link href="/network/jobs?saved=1" className="flex items-center gap-2 px-4 py-2.5 font-semibold text-slate-700 hover:bg-slate-50 border-t border-slate-100"><Bookmark className="w-3.5 h-3.5" /> Saved jobs</Link>
+          </div>
         </div>
-        <nav aria-label="Groups" className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3">
+        <nav aria-label="Groups" className="bg-white border border-slate-200 rounded-xl p-3 space-y-3">
           <button type="button" onClick={() => { setGroup(''); setError(''); }} className={`w-full text-left text-sm px-2 py-1.5 rounded-lg ${!group ? 'bg-indigo-50 text-indigo-800 font-semibold' : 'text-slate-700 hover:bg-slate-50'}`}>Everything</button>
           {data.my_groups.length > 0 && (
             <div>
@@ -134,8 +149,8 @@ export default function NetworkPage() {
       </aside>
 
       <main className="space-y-4 min-w-0">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h1 className="text-2xl font-black text-slate-900">{current ? current.name : 'Teacher community'}</h1>
+        <div className={current ? 'bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3' : 'sr-only'}>
+          <h1 className="text-xl font-bold text-slate-900">{current ? current.name : 'Home feed'}</h1>
           {current && (
             <button type="button" className={buttonClass(member ? 'secondary' : 'primary', 'sm')} onClick={() => act({ action: member ? 'leave' : 'join', group })}>
               <Users className="w-4 h-4" /> {member ? 'Leave group' : 'Join group'}
@@ -145,16 +160,87 @@ export default function NetworkPage() {
         {error && <ErrorNote>{error}</ErrorNote>}
         {!data.me.verified && <p className="text-sm bg-amber-50 border border-amber-200 text-amber-900 rounded-xl px-4 py-2.5">Confirm your email to post and comment. <Link href="/teacher/account" className="font-semibold underline">Send the link again</Link></p>}
         <Composer group={group} groupName={current?.name ?? ''} onPost={(text, link) => act({ action: 'post', text, link, group })} />
-        {data.posts.length === 0 && <p className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-slate-600">No posts yet. Ask a question or share something that worked in your class.</p>}
-        {data.posts.map((p) => <PostCard key={p.id} post={p} showGroup={!group} act={act} />)}
+        {data.posts.length === 0 && <p className="bg-white border border-slate-200 rounded-xl p-8 text-center text-slate-600">No posts yet. Ask a question or share something that worked in your class.</p>}
+        {data.posts.map((p, i) => (
+          <React.Fragment key={p.id}>
+            <PostCard post={p} showGroup={!group} act={act} />
+            {i === Math.min(1, data.posts.length - 1) && data.promoted && <PromotedJob job={data.promoted} />}
+          </React.Fragment>
+        ))}
+        {data.posts.length === 0 && data.promoted && <PromotedJob job={data.promoted} />}
         {data.more && (
           <button type="button" className={`${buttonClass('secondary')} w-full`} onClick={more} disabled={loadingMore}>
             {loadingMore && <Loader2 className="w-4 h-4 animate-spin" />} Older posts
           </button>
         )}
       </main>
+
+      <aside className="hidden xl:block space-y-3 sticky top-20 self-start">
+        <SideBox title="Jobs for you" more={{ href: '/network/jobs', label: 'See all jobs' }}>
+          {(data.jobs_for_you ?? []).length === 0
+            ? <p className="text-sm text-slate-500 px-4 pb-3">No open jobs right now.</p>
+            : (data.jobs_for_you ?? []).map((j) => (
+              <Link key={j.id} href={`/jobs/${j.id}`} className="flex gap-3 px-4 py-2.5 hover:bg-slate-50">
+                <SchoolLogo school={j.school} size="w-10 h-10 text-sm" />
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold text-slate-900 truncate">{j.title}</span>
+                  <span className="block text-xs text-slate-600 truncate">{j.school.name}</span>
+                  <span className="block text-xs text-slate-500 truncate">{j.location}</span>
+                </span>
+              </Link>
+            ))}
+        </SideBox>
+        {(data.people ?? []).length > 0 && (
+          <SideBox title="People you may know" more={{ href: '/people?tab=find', label: 'Find teachers' }}>
+            {(data.people ?? []).map((p) => (
+              <div key={p.teacher_id} className="flex gap-3 px-4 py-2.5">
+                <Avatar a={{ name: p.name, handle: p.handle, photo: p.photo, headline: p.headline }} />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-slate-900 truncate">{p.handle ? <Link href={`/t/${p.handle}`} className="hover:underline">{p.name}</Link> : p.name}</p>
+                  {p.headline && <p className="text-xs text-slate-600 line-clamp-2">{p.headline}</p>}
+                  {p.handle && <Link href={`/t/${p.handle}`} className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-slate-700 border border-slate-400 rounded-full px-3 py-1 hover:bg-slate-50"><UserPlus className="w-3.5 h-3.5" /> Connect</Link>}
+                </div>
+              </div>
+            ))}
+          </SideBox>
+        )}
+        <p className="text-[11px] text-slate-500 px-2">Edcruiter · <Link href="/courses" className="hover:underline">Courses</Link> · <Link href="/fairs/terms" className="hover:underline">Terms</Link></p>
+      </aside>
     </div>
-    </>
+  );
+}
+
+function SideBox({ title, more, children }: { title: string; more: { href: string; label: string }; children: React.ReactNode }) {
+  return (
+    <section className="bg-white border border-slate-200 rounded-xl">
+      <h2 className="px-4 pt-3 pb-1 font-bold text-slate-900">{title}</h2>
+      {children}
+      <Link href={more.href} className="block border-t border-slate-100 px-4 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50">{more.label} →</Link>
+    </section>
+  );
+}
+
+function PromotedJob({ job }: { job: TeacherJob }) {
+  return (
+    <article className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+      <header className="flex gap-3">
+        <SchoolLogo school={job.school} size="w-10 h-10 text-sm" />
+        <div className="min-w-0">
+          <Link href={`/schools/${job.school.id}`} className="text-sm font-semibold text-slate-900 hover:text-indigo-700">{job.school.name}</Link>
+          <p className="text-xs text-slate-500 flex items-center gap-1"><Sparkles className="w-3 h-3" /> Promoted</p>
+        </div>
+      </header>
+      <p className="text-slate-800">We are hiring: <strong>{job.title}</strong>{job.openings > 1 ? ` (${job.openings} openings)` : ''}.</p>
+      <Link href={`/jobs/${job.id}`} onClick={() => openedJob(job)} className="block rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 p-4">
+        <p className="font-bold text-slate-900">{job.title}</p>
+        <p className="text-sm text-slate-600 flex flex-wrap gap-x-3">
+          {job.location && <span className="inline-flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{job.location}</span>}
+          {job.salary && <span>{job.salary}</span>}
+          {job.subject && <span>{job.subject}</span>}
+        </p>
+        <span className={`${buttonClass('primary', 'sm')} mt-3`}><Briefcase className="w-4 h-4" /> See job and apply</span>
+      </Link>
+    </article>
   );
 }
 
@@ -165,7 +251,7 @@ function Composer({ group, groupName, onPost }: { group: string; groupName: stri
   const [busy, setBusy] = useState(false);
   return (
     <form
-      className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3"
+      className="bg-white border border-slate-200 rounded-xl p-4 space-y-3"
       onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
@@ -206,7 +292,7 @@ function PostCard({ post, showGroup, act }: { post: Post; showGroup: boolean; ac
     if (reason) await act({ action: 'report', target, id, reason });
   };
   return (
-    <article className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3">
+    <article className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
       <header className="flex gap-3">
         <Avatar a={post.author} />
         <div className="min-w-0 flex-1">

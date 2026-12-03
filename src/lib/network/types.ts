@@ -244,11 +244,33 @@ export interface Notification extends Base {
   read: boolean;
 }
 
+/** A school paying attention to one job: shown as a promoted card in teachers' feeds and at the top of Jobs. id = boost_<job>. */
+export interface JobBoost extends Base {
+  kind: 'job_boost';
+  school_id: string;
+  /** The job. */
+  ref_id: string;
+  ends_at: string;
+  /** Teachers who opened the job from the promoted card. */
+  clicks: number;
+  /** Times the promoted card was shown. */
+  views: number;
+  updated_at: string;
+}
+
+/** A job a teacher saved for later. id = saved_<teacher>_<job>. */
+export interface SavedJob extends Base {
+  kind: 'saved_job';
+  teacher_id: string;
+  ref_id: string;
+}
+
 export type NetworkRecord =
   | SchoolPage | Follow | AlertPref | AlertSent | TalentInvite | SchoolQuota
   | Post | Comment | Reaction | GroupMember | Endorsement | Recommendation
   | Course | Enrolment | Report | Block
-  | Connection | Thread | Message | Notification;
+  | Connection | Thread | Message | Notification
+  | JobBoost | SavedJob;
 
 export type NetKind = NetworkRecord['kind'];
 export type NetOf<K extends NetKind> = Extract<NetworkRecord, { kind: K }>;

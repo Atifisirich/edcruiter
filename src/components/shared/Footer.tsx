@@ -7,9 +7,12 @@ import BrandMark from '@/components/shared/BrandMark';
 import CompanyLine from '@/components/legal/CompanyLine';
 import { SUPPORT_PHONE, SUPPORT_TEL } from '@/lib/company';
 import { Sparkles, CheckCircle2 } from 'lucide-react';
+import { isTeacherPath, useTeacherMode } from '@/components/network/teacherMode';
 
 export default function Footer() {
   const pathname = usePathname();
+  const teacherMode = useTeacherMode();
+  if (teacherMode || isTeacherPath(pathname)) return null;
   if (
     pathname === '/login' ||
     pathname.startsWith('/login/') ||

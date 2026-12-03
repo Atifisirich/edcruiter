@@ -1,10 +1,12 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Menu, X, LogIn } from 'lucide-react';
 import BrandMark from '@/components/shared/BrandMark';
+import TeacherNav from '@/components/network/TeacherNav';
+import { isTeacherPath, useTeacherMode } from '@/components/network/teacherMode';
 
 function scrollToHash(hash: string) {
   const id = hash.replace(/^#/, '');
@@ -19,6 +21,12 @@ export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const teacherMode = useTeacherMode();
+
+  // A signed-in teacher lives in the network: the home page is their feed.
+  useEffect(() => {
+    if (teacherMode && pathname === '/') router.replace('/network');
+  }, [teacherMode, pathname, router]);
 
   const hideChrome =
     pathname === '/login' ||
@@ -33,6 +41,8 @@ export default function Navbar() {
     pathname.startsWith('/superadmin');
 
   if (hideChrome) return null;
+  // Teachers get their own bar everywhere once signed in, and on the network's pages always.
+  if (teacherMode || isTeacherPath(pathname)) return <TeacherNav />;
 
   const navLinks = [
     { label: 'Home', href: '/' },

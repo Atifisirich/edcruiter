@@ -7,7 +7,6 @@ import Link from 'next/link';
 import { Award, Bell, Building2, MessageCircle, ThumbsUp, UserPlus, Users } from 'lucide-react';
 import { buttonClass } from '@/components/admin/ui';
 import { netApi, NetApiError, timeAgo } from '@/components/network/api';
-import TeacherNav from '@/components/network/TeacherNav';
 
 interface Item { id: string; type: string; text: string; link: string; read: boolean; created_at: string }
 
@@ -45,7 +44,6 @@ export default function NotificationsPage() {
 
   return (
     <>
-      <TeacherNav />
       <div className="max-w-2xl mx-auto px-4 py-8 space-y-5">
         <h1 className="text-2xl font-black text-slate-900">Notifications</h1>
         {error && <p role="alert" className="text-rose-700">{error}</p>}

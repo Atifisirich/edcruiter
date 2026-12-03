@@ -7,7 +7,6 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { buttonClass } from '@/components/admin/ui';
 import Inbox, { type ThreadCard } from '@/components/network/Inbox';
-import TeacherNav from '@/components/network/TeacherNav';
 
 export default function MessagesPage() {
   return <Suspense fallback={null}><Messages /></Suspense>;
@@ -38,7 +37,6 @@ function Messages() {
 
   return (
     <>
-      <TeacherNav />
       <div className="max-w-5xl mx-auto px-4 py-8 space-y-5">
         <h1 className="text-2xl font-black text-slate-900">Messages</h1>
         <Inbox

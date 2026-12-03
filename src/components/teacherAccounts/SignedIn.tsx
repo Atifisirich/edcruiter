@@ -2,6 +2,7 @@
 
 /** Signed in: applications, profile, email, sign out and delete. */
 
+import { teacherSignOut } from '@/components/network/teacherMode';
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Briefcase, FileText, Loader2, LogOut } from 'lucide-react';
@@ -56,8 +57,8 @@ export default function SignedIn({ me, claim, onChanged }: { me: Me; claim: Clai
     setSigningOut(true);
     setError('');
     try {
-      await teacherApi('/logout', 'POST');
-      onChanged();
+      // Signing out leaves the teacher network for the main site.
+      await teacherSignOut();
     } catch (e) {
       setError(errorText(e));
       setSigningOut(false);

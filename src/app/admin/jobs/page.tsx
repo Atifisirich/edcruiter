@@ -10,6 +10,7 @@ import AIJobGeneratorModal from '@/components/admin/AIJobGeneratorModal';
 import EditVacancyModal from '@/components/admin/EditVacancyModal';
 import { useAdmin } from '@/components/admin/adminContext';
 import { PageHeader, buttonClass } from '@/components/admin/ui';
+import JobBoosts from '@/components/network/JobBoosts';
 import { SLOKA_SCHOOL_ID } from '@/lib/defaultData';
 import { canEdit, isHiringTeam } from '@/lib/permissions';
 import { inviteLength, MODE_LABEL, modeOf } from '@/lib/interviewMode';
@@ -213,6 +214,8 @@ export default function SchoolJobsPage() {
             ) : undefined
           }
         />
+
+        {canManage && openJobs.length > 0 && <JobBoosts />}
 
         {/* Overview Stats Ribbon */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">

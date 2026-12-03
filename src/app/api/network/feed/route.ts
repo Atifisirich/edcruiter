@@ -9,6 +9,8 @@ import { NextRequest } from 'next/server';
 import {
   addComment, createPost, deleteOwn, feed, GROUPS, myGroups, report, setHelpful, setMembership, suggestedGroups,
 } from '@/lib/network/community';
+import { suggestions } from '@/lib/network/connections';
+import { jobsForYou, promotedFor } from '@/lib/network/jobs';
 import { ApiError } from '@/lib/teacherAccounts/service';
 import { json, limit, readBody, requireTeacher, withNetwork } from '../_shared';
 
@@ -16,18 +18,29 @@ export async function GET(req: NextRequest) {
   return withNetwork(async ({ net, teachers, pages }) => {
     const teacher = await requireTeacher(req, teachers);
     const p = new URL(req.url).searchParams;
-    const [result, mine, profile, page] = await Promise.all([
+    // The side column and the promoted job come with the first page only.
+    const first = !p.get('before');
+    const [result, mine, profile, page, promoted, jobs, people] = await Promise.all([
       feed(net, teachers, pages, teacher.id, { group: p.get('group') ?? '', before: p.get('before') ?? undefined }),
       myGroups(net, teacher.id),
       teachers.getProfile(teacher.id),
       pages.byTeacher(teacher.id),
+      first ? promotedFor(net, teachers, teacher.id, 1) : Promise.resolve([]),
+      first ? jobsForYou(net, teachers, teacher.id, 3) : Promise.resolve([]),
+      first ? suggestions(net, teachers, pages, teacher.id).then((l) => l.slice(0, 3)) : Promise.resolve([]),
     ]);
     return json({
       ...result,
       groups: GROUPS,
       my_groups: mine,
       suggested: suggestedGroups(profile).filter((g) => !mine.includes(g)),
-      me: { name: teacher.name, handle: page && page.visibility !== 'hidden' ? page.handle : null, verified: !!teacher.email_verified_at },
+      me: {
+        name: teacher.name, handle: page && page.visibility !== 'hidden' ? page.handle : null, verified: !!teacher.email_verified_at,
+        photo: page?.photo ?? '', headline: page?.headline ?? '', location: profile?.location ?? '',
+      },
+      promoted: promoted[0] ?? null,
+      jobs_for_you: jobs,
+      people,
     });
   });
 }

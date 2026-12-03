@@ -9,7 +9,6 @@ import { Loader2, MessageSquare, Search, UserPlus } from 'lucide-react';
 import { buttonClass, inputClass } from '@/components/admin/ui';
 import { netApi, NetApiError } from '@/components/network/api';
 import PersonRow, { type Person } from '@/components/network/PersonRow';
-import TeacherNav from '@/components/network/TeacherNav';
 import { ErrorNote, OkNote } from '@/components/teacherAccounts/parts';
 
 interface Mine { connections: Person[]; received: Person[]; sent: Person[]; suggestions: Person[] }
@@ -20,8 +19,10 @@ export default function PeoplePage() {
 }
 
 function People() {
-  const initial = useSearchParams().get('tab');
-  const [tab, setTab] = useState<Tab>(initial === 'requests' || initial === 'find' ? initial : 'connections');
+  const params = useSearchParams();
+  const initial = params.get('tab');
+  const asked = params.get('q') ?? '';
+  const [tab, setTab] = useState<Tab>(asked ? 'find' : initial === 'requests' || initial === 'find' ? initial : 'connections');
   const [mine, setMine] = useState<Mine | null>(null);
   const [signedOut, setSignedOut] = useState(false);
   const [error, setError] = useState('');
@@ -66,6 +67,22 @@ function People() {
     }
   };
 
+  // A search from the top bar: show it in Find teachers and run it.
+  const [lastAsked, setLastAsked] = useState('');
+  if (asked && asked !== lastAsked) {
+    setLastAsked(asked);
+    setTab('find');
+    setQ({ q: asked, subject: '', city: '' });
+  }
+  useEffect(() => {
+    if (!asked) return;
+    let alive = true;
+    netApi<{ people: Person[] }>(`/api/network/connections?${new URLSearchParams({ q: asked, subject: '', city: '' })}`)
+      .then((d) => { if (alive) setFound(d.people); })
+      .catch((e) => { if (alive) setError((e as Error).message); });
+    return () => { alive = false; };
+  }, [asked]);
+
   if (signedOut) {
     return (
       <div className="max-w-xl mx-auto px-4 py-16 text-center space-y-4">
@@ -97,7 +114,6 @@ function People() {
 
   return (
     <>
-      <TeacherNav />
       <div className="max-w-3xl mx-auto px-4 py-8 space-y-5">
         <h1 className="text-2xl font-black text-slate-900">People</h1>
         <div role="tablist" className="flex gap-1 bg-slate-100 p-1 rounded-xl w-fit max-w-full overflow-x-auto">
