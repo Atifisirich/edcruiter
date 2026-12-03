@@ -6,6 +6,7 @@ import { useSearchParams } from 'next/navigation';
 import { buttonClass, Card } from '@/components/admin/ui';
 import { errorText, teacherApi, type AccountState } from '@/components/teacherAccounts/api';
 import { ErrorNote, OkNote } from '@/components/teacherAccounts/parts';
+import TeacherNav from '@/components/network/TeacherNav';
 import SignedIn from '@/components/teacherAccounts/SignedIn';
 import SignedOut from '@/components/teacherAccounts/SignedOut';
 
@@ -35,6 +36,7 @@ function TeacherAccount() {
 
   return (
     <div className="min-h-screen bg-[#f8fafc] pb-16">
+      {state?.account && <TeacherNav />}
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-5">
         {verified === '1' && <OkNote>Your email is confirmed.</OkNote>}
         {verified === 'signin' && <ErrorNote>Your email is not confirmed yet. Sign in here, then open the link in the email again.</ErrorNote>}
