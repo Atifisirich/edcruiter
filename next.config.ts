@@ -54,7 +54,8 @@ const nextConfig: NextConfig = {
               "style-src 'self' 'unsafe-inline'",
               "img-src 'self' data: blob: https://*.razorpay.com",
               // Razorpay's payment window, for schools paying a bill or buying minutes.
-              "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com",
+              // Teachers' demo lesson videos on their profile pages (/t/<handle>).
+              "frame-src 'self' https://api.razorpay.com https://checkout.razorpay.com https://www.youtube-nocookie.com https://drive.google.com https://player.vimeo.com",
               "font-src 'self' data:",
               "media-src 'self' blob:",
               "worker-src 'self' blob:",

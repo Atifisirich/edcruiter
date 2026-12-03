@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { Briefcase, FileText, Loader2, LogOut } from 'lucide-react';
 import { Badge, buttonClass, Card, CardHeader, EmptyState, PageHeader, type Tone } from '@/components/admin/ui';
 import { errorText, teacherApi, type Application, type Claim, type Me } from './api';
+import PageEditor from './PageEditor';
 import ProfileForm from './ProfileForm';
 import { ErrorNote, OkNote, PasswordField } from './parts';
 
@@ -122,6 +123,7 @@ export default function SignedIn({ me, claim, onChanged }: { me: Me; claim: Clai
 
       <EmailCard me={me} />
       <ProfileForm profile={profile} onSaved={setProfile} />
+      <PageEditor />
       <DeleteAccount onDeleted={onChanged} />
     </div>
   );
