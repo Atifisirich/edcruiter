@@ -387,6 +387,12 @@ class DB {
     return this.data.candidates.find(c => c.id === candidateId);
   }
 
+  /** The candidate whose private offer link (/offer/<token>) this is, across every school. */
+  findCandidateByOfferToken(token: string): Candidate | undefined {
+    if (!token) return undefined;
+    return this.data.candidates.find(c => c.offer_token === token);
+  }
+
   /** Every candidate record with this email, across every school — used to resolve a deletion request. */
   findCandidatesByEmail(email: string): Candidate[] {
     const clean = email.trim().toLowerCase();

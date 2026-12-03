@@ -3,7 +3,33 @@ import { db } from '@/lib/db';
 import { authErrorResponse, auditAsStaff, requireSchoolAccess } from '@/lib/auth';
 import { HIRING_TEAM } from '@/lib/permissions';
 import { checkRateLimit } from '@/lib/rateLimit';
-import { MAX_SET_ASIDE_PER_REQUEST, isNotResponding, moveBack, setAside, setAsideProblem } from '@/lib/notResponding';
+import { MAX_SET_ASIDE_PER_REQUEST, isNotResponding, moveBack, ruleOf, setAside, setAsideProblem, suggestNotResponding } from '@/lib/notResponding';
+
+/**
+ * GET ?school_id=…&suggest=1: who looks unresponsive under the school's rule,
+ * with the reasons, plus how many are already set aside. Suggests only: HR
+ * confirms with the POST below. With the rule off, suggestions is empty.
+ * → { rule, suggestions: [{ candidate_id, name, reasons }], set_aside_count }
+ */
+export async function GET(req: NextRequest) {
+  try {
+    const { searchParams } = new URL(req.url);
+    const ctx = await requireSchoolAccess(searchParams.get('school_id'), { anyOf: HIRING_TEAM, managementView: true });
+    const rule = ruleOf(db.getSchoolById(ctx.schoolId)?.not_responding_rule);
+    const setAsideCount = db.getCandidatesBySchool(ctx.schoolId, { notResponding: 'only' }).length;
+    if (!rule.enabled || searchParams.get('suggest') === '0') {
+      return NextResponse.json({ rule, suggestions: [], set_aside_count: setAsideCount });
+    }
+    const candidates = db.getCandidatesBySchool(ctx.schoolId).map((c) => {
+      const keys = [...new Set(db.getStageResultsByCandidate(ctx.schoolId, c.id).map((r) => r.stage_key))];
+      return { ...c, stages_completed: keys.length, done_keys: keys, ai_interview_status: c.ai_interview?.status };
+    });
+    const suggestions = suggestNotResponding(candidates, db.getScreeningCallsBySchool(ctx.schoolId), rule);
+    return NextResponse.json({ rule, suggestions, set_aside_count: setAsideCount });
+  } catch (error) {
+    return authErrorResponse(error) ?? NextResponse.json({ error: 'Could not check for unresponsive candidates.' }, { status: 500 });
+  }
+}
 
 /**
  * Moves candidates who never answer into "Not responding", or back to the main

@@ -9,7 +9,7 @@ export default function robots(): MetadataRoute.Robots {
       allow: '/',
       // Private workspaces and APIs have nothing for a search engine; they
       // sit behind sign-in anyway, but should not show up in results at all.
-      disallow: ['/admin', '/api/', '/candidate/', '/reviewer', '/superadmin', '/school/setup', '/teacher'],
+      disallow: ['/admin', '/api/', '/candidate/', '/reviewer', '/superadmin', '/school/setup', '/teacher', '/offer/'],
     },
     sitemap: `${SITE}/sitemap.xml`,
   };

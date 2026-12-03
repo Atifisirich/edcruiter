@@ -7,6 +7,7 @@ import type { Candidate } from '@/lib/types';
 import { credentialsFromCandidate } from '@/lib/credentials';
 import { bandForScore, type ShortlistBand } from '@/lib/shortlistBands';
 import { candidateState } from '@/lib/candidateProgress';
+import { formatDay } from '@/lib/dates';
 import { Badge, StepDots, buttonClass, type Tone } from './ui';
 import { copyApplicationMessage } from './copyApplication';
 import { useAdmin } from './adminContext';
@@ -93,6 +94,7 @@ export default function CandidateTable({
                   <span className="font-semibold text-slate-900 truncate">{c.name}</span>
                   {band ? <Badge tone={BAND_TONE[band.tone]}>{score}</Badge> : <span className="text-xs text-slate-400">Not scored</span>}
                 </span>
+                {c.created_at && <span className="block text-xs text-slate-400">Registered on {formatDay(c.created_at)}</span>}
                 <span className="block text-sm text-slate-500 truncate">{[c.applied_subject, c.applied_segment?.split('(')[0].trim()].filter(Boolean).join(' · ') || 'Role not set'}</span>
                 <WorkspaceChips badge={badges[c.id]} meId={meId} />
                 <span className="flex items-center gap-2">
@@ -124,6 +126,7 @@ export default function CandidateTable({
               {!compact && <th className="py-3 px-3 font-semibold hidden xl:table-cell w-[16%]">Qualification</th>}
               <th className={`py-3 px-3 font-semibold ${compact ? '' : 'w-[18%]'}`}>Status</th>
               <th className={`py-3 px-3 font-semibold ${compact ? '' : 'w-[14%]'}`}>AI score</th>
+              {!compact && <th className="py-3 px-3 font-semibold hidden lg:table-cell w-[9rem]">Registered</th>}
               <th className={`py-3 pl-2 pr-5 font-semibold text-right ${compact ? '' : 'w-[8.5rem] 2xl:w-48'}`}>
                 <span className="sr-only">Actions</span>
               </th>
@@ -175,6 +178,11 @@ export default function CandidateTable({
                     <span className="text-sm text-slate-400 whitespace-nowrap">Not scored</span>
                   )}
                 </td>
+                {!compact && (
+                  <td className="py-3.5 px-3 hidden lg:table-cell text-sm text-slate-600 whitespace-nowrap" title={c.created_at ? `Registered on ${formatDay(c.created_at)}` : undefined}>
+                    {formatDay(c.created_at) || '—'}
+                  </td>
+                )}
                 <td className={`py-3.5 ${compact ? 'pl-3 pr-6' : 'pl-2 pr-5'}`}>
                   <div className="flex items-center justify-end gap-1.5">
                     {!compact && (

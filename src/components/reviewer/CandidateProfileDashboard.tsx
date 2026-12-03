@@ -10,6 +10,7 @@ import {
 import { AiInterview, Candidate, EvaluationRecord, ProctoringEvent, StageAttempt, StageResult } from '@/lib/types';
 import { SLOKA_DEFAULT_STAGES } from '@/lib/defaultData';
 import PolicyAnswersPanel from '@/components/reviewer/PolicyAnswersPanel';
+import { formatDay } from '@/lib/dates';
 import { ageFromDob } from '@/lib/age';
 import { describeEducation } from '@/lib/teacherProfile';
 import { candidateState } from '@/lib/candidateProgress';
@@ -333,6 +334,7 @@ export default function CandidateProfileDashboard({
                 {candidate?.applied_subject || 'Subject pending'} · {candidate?.applied_segment || 'Segment pending'}
                 {candidate?.invite_code ? <> · ID <span className="font-mono text-slate-700" title="The ID in the candidate's invite message. The candidate signs in with it if their link expires.">{candidate.invite_code}</span></> : null}
               </p>
+              {candidate?.created_at && <p className="text-xs text-slate-400">Registered on {formatDay(candidate.created_at)}</p>}
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">

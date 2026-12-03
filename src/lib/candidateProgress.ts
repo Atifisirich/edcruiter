@@ -42,7 +42,7 @@ const STAGE_INDEX: Record<string, number> = {
 type ProgressInput = Pick<
   Candidate,
   'status' | 'shortlist_status' | 'current_stage_key' | 'selected_at' | 'rejected_by_school_at' | 'rejected_by_candidate_at'
-> & {
+> & Partial<Pick<Candidate, 'offer_letter_sent_at' | 'joined_at' | 'not_joined_at'>> & {
   stages_completed?: number;
   /** Which stages have a saved result. With interview_mode, lets progress follow the vacancy's choice. */
   done_keys?: string[];
@@ -69,7 +69,13 @@ export function stepsOf(c: ProgressInput): { done: number; total: number } {
 export function candidateState(c: ProgressInput): CandidateState {
   const { done, total } = stepsOf(c);
 
+  // A teacher who said no is out, even after being selected: "Declined offer" once an offer went, else "Withdrew".
+  if (c.rejected_by_candidate_at) {
+    return { tab: 'rejected', label: c.offer_letter_sent_at ? 'Declined offer' : 'Withdrew', tone: 'rose', stagesDone: done, stepsTotal: total };
+  }
   if (c.status === 'hired' || c.selected_at) {
+    if (c.joined_at) return { tab: 'selected', label: 'Joined', tone: 'emerald', stagesDone: done, stepsTotal: total };
+    if (c.not_joined_at) return { tab: 'selected', label: 'Did not join', tone: 'rose', stagesDone: done, stepsTotal: total };
     return { tab: 'selected', label: 'Selected', tone: 'emerald', stagesDone: done, stepsTotal: total };
   }
   if (c.status === 'rejected' || c.rejected_by_school_at || c.rejected_by_candidate_at) {

@@ -23,6 +23,8 @@ export interface LeadRowView {
   /** The latest call: what was said, in two lines. */
   summary?: string;
   called_at?: string;
+  /** When they were added to the school (uploaded or registered). */
+  added_at?: string;
   call_status?: ScreeningCall['status'];
   calls: number;
   /** What they wrote on the lead form, from the uploaded sheet. */
@@ -66,7 +68,7 @@ export function leadListView(schoolId: string, list: LeadList): LeadListView {
     return {
       id: l.id, name: l.name, phone: l.phone, email: l.email && !l.email.endsWith('.local') ? l.email : '', subject: l.applied_subject === 'General' ? '' : l.applied_subject,
       status, status_label: LEAD_STATUS_LABEL[status], reason: l.lead?.reason, invited: l.lead?.invited,
-      summary: latest?.summary, called_at: latest?.started_at, call_status: latest?.status, calls: mine.length,
+      summary: latest?.summary, called_at: latest?.started_at, added_at: l.created_at, call_status: latest?.status, calls: mine.length,
       ...(l.lead?.answers?.length ? { answers: l.lead.answers } : {}),
     };
   });

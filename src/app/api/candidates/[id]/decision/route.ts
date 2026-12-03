@@ -12,12 +12,14 @@ import { notifyPassedTo } from '@/lib/reviewNotify';
 import { isAdmin } from '@/lib/permissions';
 import type { ReviewRound, RoundAssignment } from '@/lib/types';
 import { ATTEMPT_STAGES } from '@/lib/stageAttempts';
+import { ensureOnboardingStarted } from '@/lib/onboarding';
 import type { StageKey } from '@/lib/types';
 
-const ACTIONS = new Set<DecisionAction>(['shortlist', 'hold', 'reject', 'reopen', 'round_pass', 'round_reject', 'offer_sent', 'candidate_declined']);
+const ACTIONS = new Set<DecisionAction>(['shortlist', 'hold', 'reject', 'reopen', 'round_pass', 'round_reject', 'offer_sent', 'candidate_declined', 'offer_accepted', 'joined', 'not_joined', 'undo_joined', 'offer_link']);
 
 function refusal(action: unknown, roundName?: string): string {
   if (action === 'reopen') return 'Only the school admin can reopen a decision.';
+  if (action === 'undo_joined') return 'Only the school admin can undo joined or not joined.';
   if (action === 'round_pass' || action === 'round_reject') {
     return roundName
       ? 'Only HR or the school admin can pass a teacher to the next round or stop them. Reviewers give their rating and opinion on the report, and HR decides.'
@@ -95,6 +97,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       action: body.action,
       round: round?.id,
       note: typeof body.note === 'string' ? body.note.slice(0, 1000) : undefined,
+      date: typeof body.date === 'string' ? body.date.slice(0, 10) : undefined,
+      reasonKey: typeof body.reason_key === 'string' && body.reason_key ? body.reason_key : undefined,
     };
 
     const candidate = db.getCandidateById(ctx.schoolId, id);
@@ -129,6 +133,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (!built.ok) return NextResponse.json({ error: built.error }, { status: 400 });
       (outcome.updates as Record<string, unknown>).offer_letter = built.letter;
       letterNote = ` Letter: ${built.letter.template_name}, ${built.letter.details.monthly_salary} a month, joining ${built.letter.details.joining_date}.`;
+    }
+
+    // A teacher marked joined starts the school's onboarding checklist straight away, when the school has one.
+    if (input.action === 'joined') {
+      const u = outcome.updates as Record<string, unknown>;
+      const onboarding = ensureOnboardingStarted({ ...candidate, joined_at: u.joined_at as string }, db.getSchoolById(ctx.schoolId));
+      if (onboarding) u.onboarding = onboarding;
     }
 
     const updated = db.updateCandidate(ctx.schoolId, id, outcome.updates);

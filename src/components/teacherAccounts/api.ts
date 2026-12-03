@@ -13,6 +13,8 @@ export type Application = {
   post: string;
   applied_on: string;
   status: 'Not started' | 'In progress' | 'Test completed' | 'Interview booked' | 'Closed';
+  /** Set when the school sent an offer letter: the teacher answers it at /offer/<token>. */
+  offer_token?: string;
 };
 export type AccountState = { enabled: boolean; account: Me | null; claim: Claim | null };
 

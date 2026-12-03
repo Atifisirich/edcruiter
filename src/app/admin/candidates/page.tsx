@@ -16,6 +16,8 @@ import { appliedTo } from '@/lib/vacancyCandidates';
 import SubjectCounts from '@/components/admin/SubjectCounts';
 import { countBySubject, subjectKey, subjectLabel } from '@/lib/subjectGroups';
 import type { PublicVacancy } from '@/lib/types';
+import { compareDates } from '@/lib/dates';
+import NotRespondingSuggestions from '@/components/admin/NotRespondingSuggestions';
 
 type TabKey = 'all' | CandidateTab | 'not_responding';
 
@@ -83,6 +85,9 @@ function CandidatesList() {
   const [subject, setSubject] = useState(params.get('subject') || 'ALL');
   const [grade, setGrade] = useState('ALL');
   const [scoreFilter, setScoreFilter] = useState<'any' | 'yellow' | 'green'>('any');
+  // Teachers with no subject yet: they choose one when they open their link, or HR sets it here.
+  // Default: best score first. Or by when they registered.
+  const [sortBy, setSortBy] = useState<'score' | 'newest' | 'oldest'>('score');
 
   const bands = normalizeBands(school?.shortlist_bands);
   const yellowMin = bands.find((b) => b.key === 'yellow')?.min ?? 30;
@@ -112,8 +117,10 @@ function CandidatesList() {
         }
         return true;
       })
-      .sort((a, b) => Number(b.total_ai_score || 0) - Number(a.total_ai_score || 0) || (b.created_at || '').localeCompare(a.created_at || ''));
-  }, [candidates, tab, subject, grade, scoreFilter, search, greenMin, yellowMin]);
+      .sort((a, b) => sortBy === 'newest' ? compareDates(a.created_at, b.created_at, true)
+        : sortBy === 'oldest' ? compareDates(a.created_at, b.created_at)
+        : Number(b.total_ai_score || 0) - Number(a.total_ai_score || 0) || (b.created_at || '').localeCompare(a.created_at || ''));
+  }, [candidates, tab, subject, grade, scoreFilter, search, greenMin, yellowMin, sortBy]);
 
   // Ticked candidates still in the school's list, in the order shown.
   const selectedList = useMemo(() => candidates.filter((c) => selected.has(c.id)), [candidates, selected]);
@@ -260,6 +267,19 @@ function CandidatesList() {
         <SubjectCounts counts={subjectCounts} selected={subject === 'ALL' ? '' : subject} onPick={(key) => setSubject(key || 'ALL')} />
       )}
 
+      {tab !== 'not_responding' && schoolId && (
+        <NotRespondingSuggestions
+          schoolId={schoolId}
+          canMove={canCall}
+          reloadKey={setAside.length}
+          onMove={async (ids) => {
+            const moved = await moveCandidates('set_aside', ids);
+            if (moved) toast(`${moved} moved to Not responding. Nothing is deleted. Move them back any time.`, 'success');
+            return moved;
+          }}
+        />
+      )}
+
       <Card padded={false} className="overflow-hidden">
         <div className="border-b border-slate-200 px-2 sm:px-4 overflow-x-auto">
           <div ref={tabBar} role="tablist" className="flex gap-1 min-w-max">
@@ -328,6 +348,11 @@ function CandidatesList() {
             <option value="any">Any score</option>
             <option value="yellow">Score {yellowMin} and above</option>
             <option value="green">Strong only ({greenMin} and above)</option>
+          </select>
+          <select value={sortBy} onChange={(e) => setSortBy(e.target.value as 'score' | 'newest' | 'oldest')} className={selectClass} aria-label="Sort candidates">
+            <option value="score">Best score first</option>
+            <option value="newest">Newest registered</option>
+            <option value="oldest">Oldest registered</option>
           </select>
           {filtering && (
             <button type="button" onClick={reset} className={buttonClass('ghost', 'sm')}>Clear filters</button>

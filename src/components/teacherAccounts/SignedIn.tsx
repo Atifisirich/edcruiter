@@ -103,6 +103,9 @@ export default function SignedIn({ me, claim, onChanged }: { me: Me; claim: Clai
                   <p className="text-sm text-slate-500 break-words">{a.school_name} · Applied {dateText(a.applied_on)}</p>
                 </div>
                 <div className="flex items-center gap-3">
+                  {a.offer_token && (
+                    <Link href={`/offer/${a.offer_token}`} className={buttonClass('primary', 'sm')}>Answer your offer</Link>
+                  )}
                   <Badge tone={STATUS_TONE[a.status] ?? 'slate'}>{a.status}</Badge>
                   {a.status !== 'Closed' && (
                     <button type="button" onClick={() => void open(a.candidate_id)} disabled={!!opening} className={buttonClass('secondary', 'sm')}>

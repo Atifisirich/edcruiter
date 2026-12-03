@@ -5,6 +5,10 @@ import { Printer, Send, X, Award } from 'lucide-react';
 import type { Candidate, OfferLetterDetails, OfferLetterTemplate, School } from '@/lib/types';
 import { fillTemplate } from '@/lib/offerTemplates';
 
+/** The full link to the teacher's offer answer page, on this site. */
+export const offerLink = (token: string) =>
+  `${typeof window !== 'undefined' ? window.location.origin : ''}/offer/${token}`;
+
 interface OfferLetterModalProps {
   candidate: Candidate;
   school: Pick<School, 'name' | 'primary_contact'> | null;
@@ -262,6 +266,13 @@ export default function OfferLetterModal({
           </div>
 
           </>)}
+
+          {/* The teacher's private link to accept or decline, made when the offer is marked sent. */}
+          {candidate.offer_token && (
+            <p className="pt-4 border-t border-zinc-200 text-[11px] text-zinc-600">
+              Reply to this offer: <span className="font-mono text-zinc-900 break-all">{offerLink(candidate.offer_token)}</span>
+            </p>
+          )}
         </div>
 
       </div>

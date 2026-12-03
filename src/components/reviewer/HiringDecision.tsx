@@ -2,16 +2,33 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Check, CheckCircle2, Loader2, Pause, RotateCcw, ThumbsUp, X, XCircle, CalendarClock } from 'lucide-react';
+import { Check, CheckCircle2, Loader2, Pause, RotateCcw, ThumbsUp, X, XCircle, CalendarClock, Copy, MessageCircle } from 'lucide-react';
+import { OFFER_DECLINE_REASONS, MAX_DECLINE_TEXT, declineReasonText, offerAnswer, offerWhatsAppLink } from '@/lib/offerResponse';
 import type { Candidate } from '@/lib/types';
 import { mayTake, type DecisionAction } from '@/lib/hiringDecision';
 import { currentRound, isSelected, roundResultOf, roundsForCandidate } from '@/lib/reviewRounds';
 import { isHiringTeam } from '@/lib/permissions';
 import { useReviewAccess } from './useReviewAccess';
 import OfferDispatch from './OfferDispatch';
-import OfferLetterModal from './OfferLetterModal';
+import OfferLetterModal, { offerLink } from './OfferLetterModal';
 
-type Panel = 'reject' | 'stop' | 'declined' | null;
+type Panel = 'reject' | 'stop' | 'declined' | 'offer_declined' | 'joined' | 'not_joined' | null;
+
+const shortDay = (iso: string) => {
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T00:00:00`) : new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+};
+const todayIso = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+/** The letter's joining date (written out, e.g. "15 December 2026") as YYYY-MM-DD for a date box. Today when it cannot be read. */
+const letterJoinIso = (text?: string) => {
+  const t = text ? Date.parse(text) : NaN;
+  if (Number.isNaN(t)) return todayIso();
+  const d = new Date(t);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 /**
  * What the school does after reading a candidate's report: HR shortlists, holds
@@ -35,6 +52,9 @@ export default function HiringDecision({
   const [panel, setPanel] = useState<Panel>(null);
   const [note, setNote] = useState('');
   const [notify, setNotify] = useState(true);
+  const [reasonKey, setReasonKey] = useState('');
+  const [joinDate, setJoinDate] = useState('');
+  const [copied, setCopied] = useState(false);
 
   const rounds = roundsForCandidate(access?.rounds ?? [], access?.branch_rounds, candidate);
   const me = access?.me;
@@ -49,7 +69,7 @@ export default function HiringDecision({
   const round = rounds.length ? currentRound(candidate, rounds) : null;
   const offerSent = !!candidate.offer_letter_sent_at;
 
-  const send = async (action: DecisionAction, extra: { round?: string; note?: string } = {}) => {
+  const send = async (action: DecisionAction, extra: { round?: string; note?: string; reason_key?: string; date?: string } = {}) => {
     setBusy(true);
     setError('');
     setMessage('');
@@ -71,6 +91,7 @@ export default function HiringDecision({
       setMessage(`${data.message}${told}`);
       setPanel(null);
       setNote('');
+      setReasonKey('');
     } catch {
       setError('Could not reach the server. Check your connection and try again.');
     } finally {
@@ -78,8 +99,12 @@ export default function HiringDecision({
     }
   };
 
+  const answer = offerAnswer(candidate);
   const statusLabel = closed
-    ? candidate.rejected_by_candidate_at ? 'The teacher declined' : 'Not moving forward'
+    ? candidate.rejected_by_candidate_at ? (offerSent ? 'Declined offer' : 'The teacher withdrew') : 'Not moving forward'
+    : candidate.joined_at ? 'Joined'
+    : candidate.not_joined_at ? 'Did not join'
+    : offerSent && answer === 'accepted' ? 'Offer accepted'
     : offerSent ? 'Offer sent'
     : selected ? 'Selected'
     : shortlisted ? (round ? `Shortlisted · ${round.name} round next` : 'Shortlisted')
@@ -89,6 +114,111 @@ export default function HiringDecision({
     : selected ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
     : shortlisted ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
     : 'bg-amber-50 text-amber-900 border-amber-200';
+
+  // After the offer: the teacher's private link, their answer, and whether they joined.
+  const offerAnswerBox = () => {
+    const link = candidate.offer_token ? offerLink(candidate.offer_token) : '';
+    const schoolName = candidate.offer_letter?.details.school_name || '';
+    const hr = can('offer_sent');
+    const joined = !!candidate.joined_at;
+    const notJoined = !!candidate.not_joined_at;
+    const btn = 'px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5';
+    const field = 'w-full text-sm p-2.5 rounded-xl border border-slate-200 bg-white';
+    const cancel = (
+      <button type="button" disabled={busy} onClick={() => { setPanel(null); setNote(''); setReasonKey(''); setError(''); }} className={`${btn} bg-white border border-slate-200 text-slate-700`}>Cancel</button>
+    );
+    return (
+      <div className="space-y-3 p-4 rounded-2xl border border-slate-200 bg-slate-50/60">
+        {link ? (
+          <div className="space-y-1.5">
+            <p className="text-xs font-bold text-slate-700">Offer link for the teacher to accept or decline</p>
+            <p className="text-xs font-mono break-all text-slate-900 bg-white border border-slate-200 rounded-xl p-2">{link}</p>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => { void navigator.clipboard?.writeText(link).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }).catch(() => setError('Could not copy. Select the link and copy it by hand.')); }}
+                className={`${btn} bg-white border border-slate-300 text-slate-800`}
+              >
+                <Copy className="w-3.5 h-3.5" /> {copied ? 'Copied' : 'Copy link'}
+              </button>
+              <a href={offerWhatsAppLink(candidate.phone, candidate.name, schoolName, link)} target="_blank" rel="noopener noreferrer" className={`${btn} bg-emerald-600 text-white`}>
+                <MessageCircle className="w-3.5 h-3.5" /> Send on WhatsApp
+              </a>
+            </div>
+          </div>
+        ) : hr ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs text-slate-600">This offer has no link for the teacher yet.</p>
+            <button type="button" disabled={busy} onClick={() => send('offer_link')} className={`${btn} bg-white border border-slate-300 text-slate-800`}>Make the offer link</button>
+          </div>
+        ) : null}
+
+        <p className="text-sm font-bold text-slate-900">
+          {joined ? `Joined on ${shortDay(candidate.joined_at as string)}${candidate.joined_marked_by ? ` · marked by ${candidate.joined_marked_by.name}` : ''}`
+            : notJoined ? `Did not join — ${candidate.not_joined_reason || 'no reason written'}`
+            : answer === 'accepted' ? `Accepted on ${shortDay(candidate.offer_accepted_at as string)}${candidate.offer_accepted_via === 'link' ? ' (by the teacher, on their link)' : ' (recorded by the school)'}`
+            : 'Waiting for the teacher to reply'}
+        </p>
+
+        {hr && !joined && !notJoined && panel !== 'offer_declined' && panel !== 'joined' && panel !== 'not_joined' && (
+          <div className="flex flex-wrap gap-2">
+            {answer === 'pending' && (
+              <>
+                <button type="button" disabled={busy} onClick={() => send('offer_accepted')} className={`${btn} bg-white border border-emerald-300 text-emerald-800`}>Record accepted</button>
+                <button type="button" disabled={busy} onClick={() => { setPanel('offer_declined'); setError(''); }} className={`${btn} bg-white border border-amber-300 text-amber-900`}>Record declined</button>
+              </>
+            )}
+            <button type="button" disabled={busy} onClick={() => { setJoinDate(letterJoinIso(candidate.offer_letter?.details.joining_date)); setPanel('joined'); setError(''); }} className={`${btn} bg-emerald-600 text-white`}>Mark joined</button>
+            <button type="button" disabled={busy} onClick={() => { setPanel('not_joined'); setError(''); }} className={`${btn} bg-white border border-rose-300 text-rose-800`}>Did not join</button>
+          </div>
+        )}
+
+        {panel === 'offer_declined' && (
+          <div className="space-y-2">
+            <p className="text-sm font-bold text-slate-900">Why did the teacher decline?</p>
+            <select value={reasonKey} onChange={(e) => setReasonKey(e.target.value)} className={field}>
+              <option value="">Choose a reason</option>
+              {OFFER_DECLINE_REASONS.map((r) => <option key={r.key} value={r.key}>{r.label}</option>)}
+            </select>
+            <textarea value={note} maxLength={MAX_DECLINE_TEXT} onChange={(e) => setNote(e.target.value)} rows={2} placeholder={reasonKey === 'other' ? 'Write the reason' : 'Their words (optional)'} className={field} />
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={busy} onClick={() => { if (!reasonKey) { setError('Choose a reason.'); return; } void send('candidate_declined', { reason_key: reasonKey, note }); }} className={`${btn} bg-rose-600 text-white`}>Record declined</button>
+              {cancel}
+            </div>
+          </div>
+        )}
+
+        {panel === 'joined' && (
+          <div className="space-y-2">
+            <label className="block text-xs font-bold text-slate-700">
+              The day they joined
+              <input type="date" value={joinDate} onChange={(e) => setJoinDate(e.target.value)} className={`mt-1 ${field}`} />
+            </label>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={busy || !joinDate} onClick={() => send('joined', { date: joinDate })} className={`${btn} bg-emerald-600 text-white`}>Mark joined</button>
+              {cancel}
+            </div>
+          </div>
+        )}
+
+        {panel === 'not_joined' && (
+          <div className="space-y-2">
+            <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Why did they not join? For example: did not come on the joining day." className={field} />
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={busy} onClick={() => send('not_joined', { note })} className={`${btn} bg-rose-600 text-white`}>Mark did not join</button>
+              {cancel}
+            </div>
+          </div>
+        )}
+
+        {(joined || notJoined) && can('undo_joined') && (
+          <button type="button" disabled={busy} onClick={() => send('undo_joined')} className={`${btn} bg-white border border-slate-300 text-slate-800`}>
+            <RotateCcw className="w-3.5 h-3.5" /> Undo {joined ? 'joined' : 'did not join'}
+          </button>
+        )}
+      </div>
+    );
+  };
 
   const reasonBox = (placeholder: string, confirmLabel: string, action: DecisionAction, extra: { round?: string } = {}, tellsCandidate = false) => (
     <div className="space-y-2 p-3.5 rounded-2xl border border-slate-200 bg-slate-50">
@@ -207,9 +337,14 @@ export default function HiringDecision({
             );
           })}
           {hiringTeam && !selected && (
-            <Link href="/admin/interviews" className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-700 hover:underline">
-              <CalendarClock className="w-3.5 h-3.5" /> Schedule an interview
-            </Link>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link href="/admin/interviews" className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-700 hover:underline">
+                <CalendarClock className="w-3.5 h-3.5" /> Schedule an interview
+              </Link>
+              <button type="button" disabled={busy} onClick={() => { setPanel('declined'); setError(''); }} className="px-3 py-1.5 rounded-xl bg-white border border-amber-300 text-amber-900 text-xs font-bold cursor-pointer disabled:opacity-50">
+                The teacher withdrew
+              </button>
+            </div>
           )}
         </div>
       )}
@@ -266,21 +401,38 @@ export default function HiringDecision({
                   Offer already sent
                 </button>
               )}
-              <button type="button" disabled={busy} onClick={() => { setPanel('declined'); setError(''); }} className="px-4 py-2.5 rounded-xl bg-white border border-amber-300 text-amber-900 text-sm font-bold cursor-pointer disabled:opacity-50">
-                The teacher declined
-              </button>
+              {!offerSent && (
+                <button type="button" disabled={busy} onClick={() => { setPanel('declined'); setError(''); }} className="px-4 py-2.5 rounded-xl bg-white border border-amber-300 text-amber-900 text-sm font-bold cursor-pointer disabled:opacity-50">
+                  The teacher declined
+                </button>
+              )}
             </div>
           )}
-          {panel === 'declined' && reasonBox('Why did they decline? For example: accepted another offer, salary, location.', 'Save', 'candidate_declined')}
+          {offerSent && offerAnswerBox()}
         </div>
       )}
 
-      {/* Closed */}
+      {panel === 'declined' && !closed && reasonBox('Why did they decline? For example: accepted another offer, salary, location.', 'Save', 'candidate_declined')}
+
+      {/* Closed: who closed it, and why, told apart clearly */}
       {closed && (
         <div className="space-y-3">
-          {(candidate.rejected_by_school_reason || candidate.rejected_by_candidate_reason) && (
-            <p className="text-sm text-slate-700"><strong>Reason noted:</strong> {candidate.rejected_by_school_reason || candidate.rejected_by_candidate_reason}</p>
-          )}
+          {candidate.rejected_by_candidate_at ? (
+            <div className="p-3.5 rounded-2xl border border-amber-200 bg-amber-50">
+              <p className="text-sm font-bold text-amber-950">
+                {offerSent ? 'Declined by candidate' : 'Withdrew'} — {declineReasonText(candidate)}
+              </p>
+              <p className="text-xs text-amber-900/80 mt-0.5">
+                On {shortDay(candidate.rejected_by_candidate_at)}
+                {candidate.rejected_by_candidate_via === 'link' ? ', answered by the teacher on their offer link' : candidate.rejected_by_candidate_via === 'staff' ? ', recorded by the school' : ''}.
+              </p>
+            </div>
+          ) : (candidate.rejected_by_school_at || candidate.rejected_by_school_reason) ? (
+            <div className="p-3.5 rounded-2xl border border-rose-200 bg-rose-50">
+              <p className="text-sm font-bold text-rose-900">Rejected by school — {candidate.rejected_by_school_reason || 'no reason written'}</p>
+              {candidate.rejected_by_school_at && <p className="text-xs text-rose-900/80 mt-0.5">On {shortDay(candidate.rejected_by_school_at)}.</p>}
+            </div>
+          ) : null}
           {can('reopen') ? (
             <button type="button" disabled={busy} onClick={() => send('reopen')} className="px-4 py-2.5 rounded-xl bg-white border border-slate-300 text-slate-800 text-sm font-bold inline-flex items-center gap-2 cursor-pointer disabled:opacity-50">
               <RotateCcw className="w-4 h-4" /> Reopen and review again

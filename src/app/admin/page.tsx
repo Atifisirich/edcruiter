@@ -13,6 +13,9 @@ import { countByTab, candidateState } from '@/lib/candidateProgress';
 import { normalizeBands } from '@/lib/shortlistBands';
 import { postedLabel, salaryLabel, urgentOpenings } from '@/lib/vacancy';
 import type { PublicVacancy } from '@/lib/types';
+import NotRespondingSummary from '@/components/admin/NotRespondingSummary';
+import OnboardingSummary from '@/components/admin/OnboardingSummary';
+import { canEdit } from '@/lib/permissions';
 
 type OutcomeRange = 'today' | 'till_date' | 'last_month' | 'last_year';
 
@@ -245,6 +248,13 @@ export default function HiringOverview() {
         <StatCard label="Ready to review" value={loading ? '–' : tabs.ready} hint="Finished all five stages" Icon={UserCheck} tone="amber" href="/admin/candidates?tab=ready" />
         <StatCard label="Selected" value={loading ? '–' : tabs.selected} hint="Hired or offered" Icon={CheckCircle2} tone="emerald" href="/admin/candidates?tab=selected" />
       </div>
+
+      {canEdit(user?.role) && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <NotRespondingSummary schoolId={schoolId} />
+          <OnboardingSummary />
+        </div>
+      )}
 
       {user?.role === 'SCHOOL_ADMIN' && (
         <Link href="/admin/reports" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 hover:bg-emerald-100/70 transition-colors">

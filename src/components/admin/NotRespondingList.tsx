@@ -5,13 +5,12 @@ import Link from 'next/link';
 import { Loader2, RotateCcw, UserX } from 'lucide-react';
 import type { Candidate } from '@/lib/types';
 import { reachText, type Reach } from '@/lib/notResponding';
+import { formatDay } from '@/lib/dates';
 import { Badge, EmptyState, buttonClass } from './ui';
 
 export type SetAsideCandidate = Candidate & { reach?: Reach; stages_completed?: number };
 
-function when(iso: string): string {
-  return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
-}
+const when = formatDay;
 
 /**
  * The people set aside as "Not responding": when and by whom, whether they can
@@ -35,7 +34,7 @@ export default function NotRespondingList({
       <EmptyState
         Icon={UserX}
         title={loading ? 'Loading…' : 'Nobody here'}
-        description={loading ? undefined : 'Candidates who never answer can be moved here from the main list (Select, then Not responding). Nothing is deleted, and they can be moved back any time.'}
+        description={loading ? undefined : 'People get here when HR moves them from the main list (Select, then Not responding), or confirms a suggestion from the Not responding rule in Settings. Nothing is deleted, and they can be moved back any time.'}
       />
     );
   }
@@ -59,6 +58,7 @@ export default function NotRespondingList({
                 </span>
               </Link>
               <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 sm:w-[22rem]">
+                {c.created_at && <span>Registered on {formatDay(c.created_at)}</span>}
                 {nr && <span>Moved {when(nr.at)} by <strong className="text-slate-800">{nr.by_name}</strong></span>}
                 {reach && <Badge tone={c.reach && (c.reach.phone || c.reach.email) ? 'slate' : 'rose'}>Can reach: {reach}</Badge>}
                 {started && <Badge tone="amber">{c.stages_completed} test {c.stages_completed === 1 ? 'stage' : 'stages'} done</Badge>}

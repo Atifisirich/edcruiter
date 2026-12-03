@@ -46,6 +46,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
       { href: '/reviewer/me', label: 'My reviews', Icon: ClipboardCheck, for: ['reviewer'], managementToo: true },
       { href: '/admin/jobs', label: 'Vacancies', Icon: Briefcase, for: ['admin', 'hr'] },
       { href: '/admin/interviews', label: 'Interviews', Icon: CalendarCheck2, for: ['admin', 'hr'] },
+      { href: '/admin/onboarding', label: 'Onboarding', Icon: ClipboardCheck, for: ['admin', 'hr'] },
       { href: '/admin/fairs', label: 'Hiring fairs', Icon: Store, for: ['admin', 'hr'] },
       { href: '/admin/reports', label: 'Reports', Icon: BarChart3, for: ['admin'] },
     ],

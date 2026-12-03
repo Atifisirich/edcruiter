@@ -305,6 +305,13 @@ export interface School {
   hr_can_edit_policies?: boolean;
   /** Extra things the school admin has let management do (see capabilities.ts). */
   management_grants?: string[];
+  /**
+   * When candidates are suggested for "Not responding". HR still confirms each one; nothing moves on its own.
+   * Off unless enabled. See notResponding.ts.
+   */
+  not_responding_rule?: NotRespondingRule;
+  /** The school's onboarding checklist, used for every teacher who joins. See onboarding.ts. */
+  onboarding_template?: OnboardingTemplate;
   /** The AI screening phone call: the school's questions and whether new applicants are called automatically. See screeningCall.ts. */
   screening_call?: ScreeningCallSettings;
   /** What the school pays per started minute of an answered AI screening call, in rupees. Set by the platform owner; absent means the standard rate. */
@@ -1033,6 +1040,23 @@ export interface Candidate {
   /** Candidate declined the role / offer */
   rejected_by_candidate_at?: string;
   rejected_by_candidate_reason?: string;
+  /** The reason picked from the list (see OFFER_DECLINE_REASONS in offerResponse.ts): 'salary', 'location', 'other_offer', … */
+  rejected_by_candidate_reason_key?: string;
+  /** Who recorded the decline: the teacher on their offer link, or staff on their behalf. */
+  rejected_by_candidate_via?: 'link' | 'staff';
+  /** The private link the teacher answers the offer on (/offer/<token>). Made when the offer is marked sent. */
+  offer_token?: string;
+  /** The teacher accepted the offer on their link (or staff recorded it). */
+  offer_accepted_at?: string;
+  offer_accepted_via?: 'link' | 'staff';
+  /** The teacher actually came and joined the school. Different from selected. */
+  joined_at?: string;
+  joined_marked_by?: { id: string; name: string };
+  /** Selected (and often accepted) but did not turn up. */
+  not_joined_at?: string;
+  not_joined_reason?: string;
+  /** The onboarding checklist for this teacher, made when they are marked joined. See onboarding.ts. */
+  onboarding?: CandidateOnboarding;
   rm_clearance?: {
     status: 'cleared' | 'rejected' | 'pending';
     rating?: number; // 1-5, only when an interviewer actually gave one
@@ -1134,7 +1158,7 @@ export interface AppNotification {
   school_id: string;
   user_id: string;
   kind: 'access_request' | 'access_decided' | 'interview_scheduled' | 'interview_cancelled' | 'review_allocated' | 'review_submitted' | 'pay_approval' | 'pay_decided'
-    | 'note_mention' | 'handover_request' | 'handover_decided' | 'candidate_assigned' | 'follow_up_due';
+    | 'note_mention' | 'handover_request' | 'handover_decided' | 'candidate_assigned' | 'follow_up_due' | 'offer_answered';
   title: string;
   body: string;
   /** Where the notice takes them. */
@@ -1699,4 +1723,55 @@ export interface PolicyChangeRequest {
   decided_at?: string;
   /** The admin's reason, shown to HR. */
   note?: string;
+}
+
+/** Suggests candidates for "Not responding". HR confirms; nothing moves on its own. */
+export interface NotRespondingRule {
+  enabled: boolean;
+  /** Invited (or applied) this many days ago and never started the test. 0 means not used. */
+  days_without_start: number;
+  /** This many AI or logged calls in a row went unanswered. 0 means not used. */
+  missed_calls: number;
+}
+
+/** Who usually does an onboarding step. */
+export type OnboardingOwner = 'SCHOOL_ADMIN' | 'HR' | 'IT' | 'ACCOUNTS' | 'PRINCIPAL' | 'TEACHER' | 'OTHER';
+
+/** One step of a school's onboarding checklist. */
+export interface OnboardingStep {
+  id: string;
+  title: string;
+  description?: string;
+  owner: OnboardingOwner;
+  /** Due this many days after the joining day (0 = on the day). */
+  due_days: number;
+  /** Something to record when it is done: none, a short text (e.g. the email ID given), or a file (e.g. ID card photo). */
+  capture: 'none' | 'text' | 'file';
+  capture_label?: string;
+}
+
+/** The school's onboarding process: what they wrote, and the checklist made from it. */
+export interface OnboardingTemplate {
+  /** The process in the school's own words, as typed for the AI. */
+  prompt?: string;
+  steps: OnboardingStep[];
+  updated_at: string;
+  updated_by?: { id: string; name: string };
+}
+
+/** One step for one teacher. Copied from the template when they join, so later template edits do not change it. */
+export interface CandidateOnboardingStep extends OnboardingStep {
+  due_at: string;
+  done_at?: string;
+  done_by?: { id: string; name: string };
+  value?: string;
+  file_url?: string;
+  note?: string;
+}
+
+export interface CandidateOnboarding {
+  started_at: string;
+  steps: CandidateOnboardingStep[];
+  /** Set when every step is done. */
+  completed_at?: string;
 }

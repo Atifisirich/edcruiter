@@ -12,6 +12,7 @@ import { DEFAULT_SHORTLIST_BANDS, normalizeBands, type ShortlistBand } from '@/l
 import { reportSettingsOf } from '@/lib/teachingProfile';
 import ScreeningCallSettingsCard from '@/components/admin/ScreeningCallSettingsCard';
 import GoogleMeetCard from '@/components/admin/GoogleMeetCard';
+import NotRespondingRuleCard from '@/components/admin/NotRespondingRuleCard';
 
 const BAND_STYLE: Record<ShortlistBand['tone'], { box: string; name: string }> = {
   danger: { box: 'border-rose-200 bg-rose-50/60', name: 'Needs work' },
@@ -554,6 +555,8 @@ export default function SettingsPage() {
       </Card>
 
       <ScreeningCallSettingsCard />
+
+      <NotRespondingRuleCard />
 
       <RolesCard />
 

@@ -13,6 +13,7 @@
 
 import { isAdmin, isHiringTeam } from './permissions';
 import { DEFAULT_ROUNDS, currentRound as nextRound, isSelected } from './reviewRounds';
+import { acceptOffer, checkDeclineReason, declineUpdates, makeOfferToken } from './offerResponse';
 import type { Candidate, InterviewDecision, InterviewRound, ReviewRound, RoundResult, User } from './types';
 
 export type DecisionAction =
@@ -23,7 +24,12 @@ export type DecisionAction =
   | 'round_pass'
   | 'round_reject'
   | 'offer_sent'
-  | 'candidate_declined';
+  | 'candidate_declined'
+  | 'offer_accepted'
+  | 'joined'
+  | 'not_joined'
+  | 'undo_joined'
+  | 'offer_link';
 
 /**
  * Who may take an action. HR and the admin run the shortlist, the offer, and
@@ -38,6 +44,7 @@ export function mayTake(
 ): boolean {
   switch (action) {
     case 'reopen':
+    case 'undo_joined':
       return isAdmin(user.role);
     case 'round_pass':
     case 'round_reject':
@@ -53,6 +60,10 @@ export interface DecisionInput {
   note?: string;
   /** The meeting the round was held in, when it was a scheduled interview. */
   meetingLink?: string;
+  /** 'joined': the day they joined, YYYY-MM-DD. Today when left out. */
+  date?: string;
+  /** 'candidate_declined': the reason picked from OFFER_DECLINE_REASONS. */
+  reasonKey?: string;
 }
 
 export type DecisionOutcome =
@@ -130,6 +141,8 @@ export function decide(
           rejected_by_school_reason: null,
           rejected_by_candidate_at: null,
           rejected_by_candidate_reason: null,
+          rejected_by_candidate_reason_key: null,
+          rejected_by_candidate_via: null,
         },
         message: 'Back under review.',
         declinesCandidate: false,
@@ -203,18 +216,72 @@ export function decide(
       if (!selected) return { ok: false, error: 'The teacher needs the final yes before the offer is marked sent.' };
       return {
         ok: true,
-        updates: { offer_letter_sent_at: nowIso, status: 'hired' },
+        // The teacher's private link to answer the offer. Kept if one was made before.
+        updates: { offer_letter_sent_at: nowIso, status: 'hired', offer_token: c.offer_token || makeOfferToken() },
         message: 'Offer letter marked as sent.',
         declinesCandidate: false,
       };
     }
 
     case 'candidate_declined': {
-      if (note.length < MIN_NOTE) return { ok: false, error: 'Please write why the teacher declined.' };
+      if (c.rejected_by_candidate_at) return { ok: false, error: 'The teacher has already declined.' };
+      if (c.joined_at) return { ok: false, error: 'This teacher has already joined.' };
+      const reason = checkDeclineReason(input.reasonKey, note, { allowWordsOnly: true });
+      if (!reason.ok) return { ok: false, error: input.reasonKey ? reason.error : 'Please write why the teacher declined.' };
       return {
         ok: true,
-        updates: { rejected_by_candidate_at: nowIso, rejected_by_candidate_reason: note, status: 'rejected' },
-        message: 'Recorded that the teacher declined.',
+        updates: declineUpdates(reason.key, reason.text, 'staff', nowIso),
+        message: c.offer_letter_sent_at ? 'Recorded that the teacher declined the offer.' : 'Recorded that the teacher withdrew.',
+        declinesCandidate: false,
+      };
+    }
+
+    case 'offer_link': {
+      // Offers marked sent before offer links existed: make the teacher's link now.
+      if (!c.offer_letter_sent_at) return { ok: false, error: 'Mark the offer as sent first.' };
+      if (c.offer_token) return { ok: false, error: 'This offer already has a link.' };
+      return { ok: true, updates: { offer_token: makeOfferToken() }, message: 'Offer link made. Send it to the teacher.', declinesCandidate: false };
+    }
+
+    case 'offer_accepted': {
+      const r = acceptOffer(c, 'staff', nowIso);
+      if (!r.ok) return { ok: false, error: r.error };
+      return { ok: true, updates: r.updates, message: 'Recorded that the teacher accepted the offer.', declinesCandidate: false };
+    }
+
+    case 'joined': {
+      if (!selected && !c.selected_at && !c.offer_letter_sent_at) return { ok: false, error: 'Only a selected teacher can be marked joined.' };
+      if (closed) return { ok: false, error: 'This teacher is not moving forward.' };
+      if (c.joined_at) return { ok: false, error: 'This teacher is already marked joined.' };
+      const day = (input.date || nowIso.slice(0, 10)).trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(day) || Number.isNaN(Date.parse(`${day}T00:00:00Z`))) return { ok: false, error: 'Choose the day they joined.' };
+      return {
+        ok: true,
+        updates: { joined_at: day, joined_marked_by: { id: actor.id, name: actor.name }, not_joined_at: null, not_joined_reason: null },
+        message: 'Marked as joined.',
+        declinesCandidate: false,
+      };
+    }
+
+    case 'not_joined': {
+      if (!selected && !c.selected_at && !c.offer_letter_sent_at) return { ok: false, error: 'Only a selected teacher can be marked as not joined.' };
+      if (c.joined_at) return { ok: false, error: 'This teacher is marked joined. Undo that first.' };
+      if (c.not_joined_at) return { ok: false, error: 'This teacher is already marked as not joined.' };
+      if (note.length < MIN_NOTE) return { ok: false, error: 'Please write why they did not join.' };
+      return {
+        ok: true,
+        updates: { not_joined_at: nowIso, not_joined_reason: note },
+        message: 'Marked as did not join.',
+        declinesCandidate: false,
+      };
+    }
+
+    case 'undo_joined': {
+      if (!c.joined_at && !c.not_joined_at) return { ok: false, error: 'Nothing to undo: the teacher is not marked joined or not joined.' };
+      return {
+        ok: true,
+        updates: { joined_at: null, joined_marked_by: null, not_joined_at: null, not_joined_reason: null },
+        message: 'Joining status cleared.',
         declinesCandidate: false,
       };
     }

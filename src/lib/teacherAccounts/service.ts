@@ -354,6 +354,8 @@ export async function applicationsOf(store: TeacherStore, teacher: Teacher): Pro
       post: postOf(c),
       applied_on: c.created_at,
       status: applicationStatus(c),
+      // The private link to answer an offer letter, once the school has sent one (see offerResponse.ts).
+      ...(c.offer_letter_sent_at && c.offer_token ? { offer_token: c.offer_token } : {}),
     });
   }
   return out.sort((a, b) => b.applied_on.localeCompare(a.applied_on));

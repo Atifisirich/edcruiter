@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentRound, decide } from './hiringDecision';
+import { currentRound, decide, mayTake } from './hiringDecision';
 import { candidateState } from './candidateProgress';
 import type { Candidate } from './types';
 
@@ -106,5 +106,78 @@ describe('the interview rounds', () => {
     const r = ok(shortlisted(), { action: 'candidate_declined', note: 'Took another offer' });
     expect(r.updates).toMatchObject({ rejected_by_candidate_at: NOW, rejected_by_candidate_reason: 'Took another offer', status: 'rejected' });
     expect(r.declinesCandidate).toBe(false);
+  });
+});
+
+describe('after the offer', () => {
+  const selected = () => base({ status: 'passed', shortlist_status: 'shortlisted', selected_at: NOW });
+  const offered = () => {
+    const c = selected();
+    return { ...c, ...(ok(c, { action: 'offer_sent' }).updates as Partial<Candidate>) };
+  };
+
+  it('makes the private offer link when the offer is sent, and keeps one made before', () => {
+    const c = offered();
+    expect(typeof c.offer_token).toBe('string');
+    expect(c.offer_token!.length).toBeGreaterThanOrEqual(24);
+    const again = ok({ ...selected(), offer_token: 'kept-token-aaaaaaaaaaaaaaaaaaaa' }, { action: 'offer_sent' });
+    expect(again.updates.offer_token).toBe('kept-token-aaaaaaaaaaaaaaaaaaaa');
+  });
+
+  it('records the teacher accepting, once, and only after an offer', () => {
+    expect(decide(selected(), { action: 'offer_accepted' }, actor, NOW).ok).toBe(false);
+    const r = ok(offered(), { action: 'offer_accepted' });
+    expect(r.updates).toEqual({ offer_accepted_at: NOW, offer_accepted_via: 'staff' });
+    expect(decide({ ...offered(), offer_accepted_at: NOW }, { action: 'offer_accepted' }, actor, NOW).ok).toBe(false);
+  });
+
+  it('records a decline with a reason from the list, by staff', () => {
+    const r = ok(offered(), { action: 'candidate_declined', reasonKey: 'salary', note: 'Wanted 5k more' });
+    expect(r.updates).toMatchObject({ rejected_by_candidate_reason_key: 'salary', rejected_by_candidate_reason: 'Wanted 5k more', rejected_by_candidate_via: 'staff', status: 'rejected' });
+    const after = { ...offered(), ...(r.updates as Partial<Candidate>) };
+    expect(candidateState(after)).toMatchObject({ tab: 'rejected', label: 'Declined offer' });
+    expect(decide(after, { action: 'candidate_declined', reasonKey: 'salary' }, actor, NOW).ok).toBe(false);
+    expect(decide(offered(), { action: 'candidate_declined', reasonKey: 'other' }, actor, NOW).ok).toBe(false);
+  });
+
+  it('marks joined on a chosen day (today by default), with who marked it', () => {
+    expect(decide(base(), { action: 'joined' }, actor, NOW).ok).toBe(false);
+    const today = ok(offered(), { action: 'joined' });
+    expect(today.updates).toMatchObject({ joined_at: '2026-11-01', joined_marked_by: { id: 'u1', name: 'Asha Rao' } });
+    const r = ok(offered(), { action: 'joined', date: '2026-12-15' });
+    const after = { ...offered(), ...(r.updates as Partial<Candidate>) };
+    expect(after.joined_at).toBe('2026-12-15');
+    expect(candidateState(after)).toMatchObject({ tab: 'selected', label: 'Joined' });
+    expect(decide(after, { action: 'joined' }, actor, NOW).ok).toBe(false);
+    expect(decide(offered(), { action: 'joined', date: 'soon' }, actor, NOW).ok).toBe(false);
+  });
+
+  it('marks did not join with a reason, and an admin can undo either', () => {
+    expect(decide(offered(), { action: 'not_joined' }, actor, NOW).ok).toBe(false);
+    const r = ok(offered(), { action: 'not_joined', note: 'Did not turn up on the day' });
+    expect(r.updates).toMatchObject({ not_joined_at: NOW, not_joined_reason: 'Did not turn up on the day' });
+    const after = { ...offered(), ...(r.updates as Partial<Candidate>) };
+    expect(candidateState(after).label).toBe('Did not join');
+    const undone = ok(after, { action: 'undo_joined' });
+    expect(undone.updates).toMatchObject({ joined_at: null, not_joined_at: null, not_joined_reason: null });
+    expect(decide(offered(), { action: 'undo_joined' }, actor, NOW).ok).toBe(false);
+    expect(mayTake('undo_joined', { role: 'HR' })).toBe(false);
+    expect(mayTake('undo_joined', { role: 'SCHOOL_ADMIN' })).toBe(true);
+    expect(mayTake('joined', { role: 'HR' })).toBe(true);
+  });
+
+  it('calls someone who withdrew before any offer "Withdrew"', () => {
+    const r = ok(base({ status: 'passed', shortlist_status: 'shortlisted' }), { action: 'candidate_declined', reasonKey: 'personal' });
+    expect(candidateState({ ...base(), ...(r.updates as Partial<Candidate>) }).label).toBe('Withdrew');
+  });
+});
+
+describe('offers sent before links existed', () => {
+  it('can be given a link once', () => {
+    const old = base({ status: 'hired', selected_at: NOW, offer_letter_sent_at: NOW });
+    const r = ok(old, { action: 'offer_link' });
+    expect(typeof r.updates.offer_token).toBe('string');
+    expect(decide({ ...old, offer_token: 'x'.repeat(30) }, { action: 'offer_link' }, actor, NOW).ok).toBe(false);
+    expect(decide(base(), { action: 'offer_link' }, actor, NOW).ok).toBe(false);
   });
 });

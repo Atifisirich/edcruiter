@@ -18,7 +18,7 @@ import SubjectCounts from '@/components/admin/SubjectCounts';
 import { countBySubject } from '@/lib/subjectGroups';
 import { useRouter, useSearchParams } from 'next/navigation';
 import BranchOpeningsCard from '@/components/admin/BranchOpeningsCard';
-import { filledCount, openingsOf, postedLabel, postedAt, salaryLabel } from '@/lib/vacancy';
+import { filledCount, openingsOf, postedLabel, postedAt, salaryLabel, vacancyFunnel, type VacancyFunnel } from '@/lib/vacancy';
 import { countByTab } from '@/lib/candidateProgress';
 import type { PublicVacancy } from '@/lib/types';
 
@@ -78,6 +78,13 @@ export default function SchoolJobsPage() {
       const people = candidates.filter((c) => appliedTo(c, job));
       map.set(job.id, { ...countByTab(people), total: people.length });
     }
+    return map;
+  }, [jobs, candidates]);
+
+  // The full funnel per vacancy: filled means joined, capped at the openings.
+  const funnelByJob = useMemo(() => {
+    const map = new Map<string, VacancyFunnel>();
+    for (const job of jobs) map.set(job.id, vacancyFunnel(job, candidates));
     return map;
   }, [jobs, candidates]);
 
@@ -373,8 +380,28 @@ export default function SchoolJobsPage() {
 
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 font-medium">
                     <span>{now ? postedLabel(job, now) : postedLabel(job)}</span>
-                    <span><strong className="text-slate-900 font-mono">{Math.min(filledCount(job, candidates), openingsOf(job))}</strong> of <strong className="text-slate-900 font-mono">{openingsOf(job)}</strong> {openingsOf(job) === 1 ? 'opening' : 'openings'} filled</span>
+                    <span title="Filled means the teacher joined.">
+                      <strong className="text-slate-900 font-mono">{funnelByJob.get(job.id)?.filled ?? 0}</strong> of <strong className="text-slate-900 font-mono">{openingsOf(job)}</strong> {openingsOf(job) === 1 ? 'opening' : 'openings'} filled
+                      {(funnelByJob.get(job.id)?.waitingToJoin ?? 0) > 0 && <> · {funnelByJob.get(job.id)?.waitingToJoin} selected, waiting to join</>}
+                    </span>
                   </div>
+
+                  {(() => {
+                    const f = funnelByJob.get(job.id);
+                    if (!f) return null;
+                    const href = `/admin/candidates?job=${encodeURIComponent(job.id)}`;
+                    return (
+                      <Link href={href} className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-medium text-slate-500 hover:text-indigo-700">
+                        <span><strong className="text-slate-900 font-mono">{f.applied}</strong> applied</span>
+                        <span aria-hidden="true">·</span>
+                        <span><strong className="text-slate-900 font-mono">{f.shortlisted}</strong> shortlisted</span>
+                        <span aria-hidden="true">·</span>
+                        <span><strong className="text-slate-900 font-mono">{f.selected}</strong> selected</span>
+                        <span aria-hidden="true">·</span>
+                        <span><strong className="text-emerald-700 font-mono">{f.joined}</strong> joined (filled {f.filled} of {f.openings})</span>
+                      </Link>
+                    );
+                  })()}
 
                   {/* Candidate funnel for this vacancy */}
                   <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2">

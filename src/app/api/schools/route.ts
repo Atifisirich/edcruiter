@@ -7,6 +7,7 @@ import { formatWhatsAppDisplay, toWhatsAppE164 } from '@/lib/whatsapp';
 import { authErrorResponse, auditAsStaff, requireNewSignup, requireSchoolAccess, requireStaff } from '@/lib/auth';
 import { schoolForClient, stripProtectedSchoolFields } from '@/lib/schoolStatus';
 import { parseSeatLimits, SEAT_TYPES } from '@/lib/seats';
+import { ruleOf } from '@/lib/notResponding';
 
 export async function GET(req: NextRequest) {
   try {
@@ -164,6 +165,7 @@ export async function PUT(req: NextRequest) {
       const n = Math.round(Number(cleaned.hr_hourly_cost_inr));
       cleaned.hr_hourly_cost_inr = Number.isFinite(n) && n >= 50 && n <= 5000 ? n : undefined;
     }
+    if ('not_responding_rule' in cleaned) cleaned.not_responding_rule = ruleOf(cleaned.not_responding_rule);
     if ('hiring_requirements' in cleaned) cleaned.hiring_requirements = parseRequirements(cleaned.hiring_requirements);
     // Team seats are the platform owner's to set (a school admin's attempt is
     // already stripped above). Whole numbers only, and at least one admin seat.

@@ -12,8 +12,9 @@ import ScreeningSetup from '@/components/admin/leads/ScreeningSetup';
 import LeadUploadDialog from '@/components/admin/leads/LeadUploadDialog';
 import Registrations, { RegistrationBadges, type RegistrationData } from '@/components/teacherAccounts/Registrations';
 import type { LeadList, LeadStatus } from '@/lib/types';
+import { formatDay } from '@/lib/dates';
 
-type Row = { id: string; name: string; phone: string; email: string; subject: string; status: LeadStatus; status_label: string; reason?: string; invited?: boolean; summary?: string; called_at?: string; calls: number; answers?: { q: string; a: string }[] };
+type Row = { id: string; name: string; phone: string; email: string; subject: string; status: LeadStatus; status_label: string; reason?: string; invited?: boolean; summary?: string; called_at?: string; added_at?: string; calls: number; answers?: { q: string; a: string }[] };
 type Report = { total: number; waiting: number; calling: number; good_fit: number; moved: number; invited: number; needs_look: number; set_aside: number; answered: number; called: number; reasons: { key: string; text: string; count: number; status: 'set_aside' | 'needs_look' }[]; spent_inr: number; minutes: number; progress: number };
 type View = { list: LeadList; rows: Row[]; report: Report; estimate: { calls: number; cost_inr: number; hours: number; days: number }; price_per_min_inr: number; mode: 'live' | 'demo' };
 
@@ -293,7 +294,7 @@ export default function LeadListPage() {
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <Link href={`/admin/candidates/${r.id}?from=${encodeURIComponent(`/admin/leads/${id}?tab=${tab}`)}`} className="font-bold text-slate-900 hover:text-indigo-700">{r.name}</Link>
                         <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${PILL[r.status]}`}>{r.status === 'moved' && r.invited ? 'In Candidates · test sent' : r.status_label}</span>
-                        <span className="text-xs text-slate-500">{[r.phone, r.subject].filter(Boolean).join(' · ')}</span>
+                        <span className="text-xs text-slate-500">{[r.phone, r.subject, r.added_at && `Added ${formatDay(r.added_at)}`].filter(Boolean).join(' · ')}</span>
                         {r.status === 'moved' && <RegistrationBadges person={registrations?.people?.[r.id]} />}
                       </div>
                       {r.reason && <p className="text-sm text-slate-700 mt-0.5">{r.reason}</p>}

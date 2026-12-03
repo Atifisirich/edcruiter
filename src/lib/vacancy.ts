@@ -122,9 +122,171 @@ export function readVacancyPay(body: Record<string, unknown>):
 
 type Counted = Pick<PublicVacancy, 'id' | 'subject' | 'segment' | 'target_branch_id' | 'openings' | 'status' | 'branch' | 'is_urgent'>;
 
-/** People placed in this vacancy: candidates who applied to it and were selected. */
+/** Someone still on a lead list is not a candidate yet, so no vacancy counts them. */
+const onLeadList = (c: Pick<Candidate, 'lead'>) => !!c.lead && c.lead.status !== 'moved';
+
+/** Candidates linked to this vacancy, leaving out people still on a lead list. */
+export function applicantsOf(job: Counted, candidates: Candidate[]): Candidate[] {
+  return candidates.filter((c) => !onLeadList(c) && appliedTo(c, job));
+}
+
+/** People placed in this vacancy: candidates who applied to it and actually joined. Not capped; callers cap at the openings. */
 export function filledCount(job: Counted, candidates: Candidate[]): number {
-  return candidates.filter((c) => appliedTo(c, job) && candidateState(c).tab === 'selected').length;
+  return applicantsOf(job, candidates).filter((c) => !!c.joined_at).length;
+}
+
+/** Labels for the reasons a teacher gives for saying no. Kept here so the report never depends on the offer page. */
+export const DECLINE_REASON_LABEL: Record<string, string> = {
+  salary: 'Salary',
+  location: 'Location',
+  other_offer: 'Took another offer',
+  timing: 'Timing',
+  personal: 'Personal reasons',
+  role_fit: 'Role not a fit',
+  other: 'Other',
+  none: 'No reason given',
+};
+
+export const declineReasonLabel = (key: string) => DECLINE_REASON_LABEL[key] ?? key.replace(/_/g, ' ');
+
+/** The numbers in the funnel, in the order they show. */
+export interface FunnelCounts {
+  openings: number;
+  applied: number;
+  inTest: number;
+  shortlisted: number;
+  selected: number;
+  offerSent: number;
+  offerAccepted: number;
+  declined: number;
+  rejected: number;
+  notResponding: number;
+  joined: number;
+  notJoined: number;
+  /** Joined, capped at the openings. */
+  filled: number;
+  /** Openings minus filled, on open vacancies only. */
+  stillOpen: number;
+  /** Selected and neither joined nor marked as not joining. */
+  waitingToJoin: number;
+  /** Why candidates said no: reason key to count. A decline with no reason is "none". */
+  declineReasons: Record<string, number>;
+}
+
+export interface VacancyFunnel extends FunnelCounts {
+  jobId: string;
+  title: string;
+  branch: string;
+  closed: boolean;
+}
+
+export interface CampusFunnel extends FunnelCounts {
+  key: string;
+  branch: string;
+  vacancies: number;
+  /** Open, urgent vacancies on this campus that still have places to fill. */
+  urgent: number;
+}
+
+const emptyCounts = (): FunnelCounts => ({
+  openings: 0, applied: 0, inTest: 0, shortlisted: 0, selected: 0, offerSent: 0, offerAccepted: 0,
+  declined: 0, rejected: 0, notResponding: 0, joined: 0, notJoined: 0, filled: 0, stillOpen: 0, waitingToJoin: 0, declineReasons: {},
+});
+
+/** Which funnel columns one candidate falls into. Each column counts a person at most once. */
+export function funnelFlags(c: Candidate) {
+  const declined = !!c.rejected_by_candidate_at;
+  const rejected = !declined && (!!c.rejected_by_school_at || c.status === 'rejected');
+  const notResponding = !!c.not_responding;
+  const selected = !declined && !rejected && (!!c.selected_at || c.status === 'hired');
+  const joined = !!c.joined_at;
+  const notJoined = !joined && !!c.not_joined_at;
+  const closed = declined || rejected || notResponding || selected || joined || notJoined;
+  const tab = candidateState(c).tab;
+  return {
+    inTest: !closed && tab === 'in_progress',
+    shortlisted: !closed && c.shortlist_status === 'shortlisted',
+    selected,
+    offerSent: !!c.offer_letter_sent_at,
+    offerAccepted: !!c.offer_accepted_at,
+    declined,
+    rejected,
+    notResponding,
+    joined,
+    notJoined,
+    waitingToJoin: selected && !joined && !notJoined,
+  };
+}
+
+const COUNT_KEYS = (Object.keys(emptyCounts()) as (keyof FunnelCounts)[]).filter(
+  (k): k is Exclude<keyof FunnelCounts, 'declineReasons'> => k !== 'declineReasons',
+);
+
+function addCounts(into: FunnelCounts, from: FunnelCounts) {
+  for (const k of COUNT_KEYS) into[k] += from[k];
+  for (const [k, n] of Object.entries(from.declineReasons)) into.declineReasons[k] = (into.declineReasons[k] ?? 0) + n;
+}
+
+/** The whole funnel for one vacancy, from applied to joined. */
+export function vacancyFunnel(job: Counted & Pick<PublicVacancy, 'title'>, candidates: Candidate[]): VacancyFunnel {
+  const out = emptyCounts();
+  const people = applicantsOf(job, candidates);
+  out.openings = openingsOf(job);
+  out.applied = people.length;
+  for (const c of people) {
+    const f = funnelFlags(c);
+    if (f.inTest) out.inTest += 1;
+    if (f.shortlisted) out.shortlisted += 1;
+    if (f.selected) out.selected += 1;
+    if (f.offerSent) out.offerSent += 1;
+    if (f.offerAccepted) out.offerAccepted += 1;
+    if (f.declined) {
+      out.declined += 1;
+      const key = (c.rejected_by_candidate_reason_key || '').trim() || 'none';
+      out.declineReasons[key] = (out.declineReasons[key] ?? 0) + 1;
+    }
+    if (f.rejected) out.rejected += 1;
+    if (f.notResponding) out.notResponding += 1;
+    if (f.joined) out.joined += 1;
+    if (f.notJoined) out.notJoined += 1;
+    if (f.waitingToJoin) out.waitingToJoin += 1;
+  }
+  const closed = job.status === 'closed';
+  out.filled = Math.min(out.joined, out.openings);
+  out.stillOpen = closed ? 0 : out.openings - out.filled;
+  return { ...out, jobId: job.id, title: job.title || job.subject || 'Vacancy', branch: (job.branch || '').trim() || 'No campus set', closed };
+}
+
+/** The funnel added up campus by campus, campuses with the most places still open first. */
+export function campusFunnel(jobs: (Counted & Pick<PublicVacancy, 'title'>)[], candidates: Candidate[]): CampusFunnel[] {
+  const rows = new Map<string, CampusFunnel>();
+  for (const job of jobs) {
+    const branch = (job.branch || '').trim() || 'No campus set';
+    const key = job.target_branch_id || branch.toLowerCase();
+    const row = rows.get(key) ?? { ...emptyCounts(), key, branch, vacancies: 0, urgent: 0 };
+    const f = vacancyFunnel(job, candidates);
+    addCounts(row, f);
+    row.vacancies += 1;
+    if (!f.closed && job.is_urgent && f.stillOpen > 0) row.urgent += 1;
+    rows.set(key, row);
+  }
+  return [...rows.values()].sort((a, b) => b.stillOpen - a.stillOpen || a.branch.localeCompare(b.branch));
+}
+
+/** All rows added together, for the total line. */
+export function funnelTotal(rows: FunnelCounts[]): FunnelCounts {
+  const out = emptyCounts();
+  for (const r of rows) addCounts(out, r);
+  return out;
+}
+
+/** "Salary 3, Location 1", most common first. */
+export function declineSummary(reasons: Record<string, number>): string {
+  return Object.entries(reasons)
+    .filter(([, n]) => n > 0)
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .map(([k, n]) => `${declineReasonLabel(k)} ${n}`)
+    .join(', ');
 }
 
 export interface BranchOpeningRow {
@@ -139,30 +301,15 @@ export interface BranchOpeningRow {
 }
 
 /**
- * Openings against placements, campus by campus. A vacancy places at most as
- * many people as it has openings, so an over-selected vacancy never shows
- * more filled than wanted. A closed vacancy keeps what it filled but has
- * nothing left to fill.
+ * Openings against people who joined, campus by campus. A vacancy fills at
+ * most as many places as it has openings, so an over-filled vacancy never
+ * shows more filled than wanted. A closed vacancy keeps what it filled but
+ * has nothing left to fill.
  */
 export function branchOpenings(jobs: Counted[], candidates: Candidate[]): BranchOpeningRow[] {
-  const rows = new Map<string, BranchOpeningRow>();
-  for (const job of jobs) {
-    const branch = (job.branch || '').trim() || 'No campus set';
-    const key = job.target_branch_id || branch.toLowerCase();
-    const row = rows.get(key) ?? { key, branch, vacancies: 0, openings: 0, filled: 0, stillOpen: 0, urgent: 0 };
-    const want = openingsOf(job);
-    const filled = Math.min(filledCount(job, candidates), want);
-    const open = job.status !== 'closed';
-    row.vacancies += 1;
-    row.openings += want;
-    row.filled += filled;
-    if (open) {
-      row.stillOpen += want - filled;
-      if (job.is_urgent && want - filled > 0) row.urgent += 1;
-    }
-    rows.set(key, row);
-  }
-  return [...rows.values()].sort((a, b) => b.stillOpen - a.stillOpen || a.branch.localeCompare(b.branch));
+  return campusFunnel(jobs.map((j) => ({ ...j, title: '' })), candidates).map((r) => ({
+    key: r.key, branch: r.branch, vacancies: r.vacancies, openings: r.openings, filled: r.filled, stillOpen: r.stillOpen, urgent: r.urgent,
+  }));
 }
 
 export interface UrgentOpening {
@@ -182,7 +329,7 @@ export function urgentOpenings(jobs: PublicVacancy[], candidates: Candidate[]): 
     const wanted = openingsOf(job);
     const filled = Math.min(filledCount(job, candidates), wanted);
     if (wanted - filled <= 0) continue;
-    const people = candidates.filter((c) => appliedTo(c, job));
+    const people = applicantsOf(job, candidates);
     out.push({
       job,
       wanted,
