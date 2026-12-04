@@ -195,3 +195,34 @@ export function listStatusLabel(list: Pick<LeadList, 'status' | 'setup'>): strin
   if (list.status === 'setup') return list.setup ? 'Ready to start' : 'Set up screening';
   return { running: 'Calling', paused: 'Paused', done: 'Finished' }[list.status];
 }
+
+// --- Grouping people by why they are where they are ---------------------------------
+
+/**
+ * The group a "need a look" or "set aside" reason falls under, so HR can work
+ * through one kind at a time ("Could not confirm: B.Ed", "No answer"). Reasons
+ * that differ only in a detail (the number of tries, the call-back day, who set
+ * them aside) share one group.
+ */
+export function reasonGroup(reason: string | undefined): string {
+  const r = (reason || '').trim();
+  if (!r) return 'No reason given';
+  if (/^No answer after/i.test(r)) return 'No answer';
+  if (/^Call did not go through/i.test(r)) return 'Call did not go through';
+  if (/call-backs used up/i.test(r)) return 'Asked for a call-back';
+  if (/^Moved back by /i.test(r)) return 'Moved back from Candidates';
+  if (/^Set aside by /i.test(r)) return 'Set aside by HR';
+  if (/^Moved to Good fits by /i.test(r)) return 'Moved here by HR';
+  if (/^The AI was not sure/i.test(r)) return 'AI was not sure';
+  return r;
+}
+
+/** The groups among these people, largest first. */
+export function reasonGroups(rows: { reason?: string }[]): { group: string; count: number }[] {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    const g = reasonGroup(row.reason);
+    counts.set(g, (counts.get(g) ?? 0) + 1);
+  }
+  return [...counts].map(([group, count]) => ({ group, count })).sort((a, b) => b.count - a.count || a.group.localeCompare(b.group));
+}

@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
-  ArrowLeft, CheckCircle2, ChevronDown, Download, Loader2, Merge, Pause, PhoneCall, Play, RotateCcw, Save, Settings2, Upload, UserCheck, UserX,
+  ArrowLeft, CheckCircle2, ChevronDown, Download, Loader2, Merge, MessageCircle, Pause, PhoneCall, Play, RotateCcw, Save, Settings2, Sparkles, Upload, UserCheck, UserX, X,
 } from 'lucide-react';
 import { useAdmin } from '@/components/admin/adminContext';
 import { buttonClass } from '@/components/admin/ui';
@@ -13,6 +13,10 @@ import LeadUploadDialog from '@/components/admin/leads/LeadUploadDialog';
 import Registrations, { RegistrationBadges, type RegistrationData } from '@/components/teacherAccounts/Registrations';
 import type { LeadList, LeadStatus } from '@/lib/types';
 import { formatDay } from '@/lib/dates';
+import { reasonGroup, reasonGroups } from '@/lib/leadLists';
+import { TAG_PLACEHOLDERS } from '@/lib/leadMessage';
+import TemplateComposer from '@/components/admin/whatsapp/TemplateComposer';
+import type { WaTemplate } from '@/lib/whatsappTemplates';
 
 type Row = { id: string; name: string; phone: string; email: string; subject: string; status: LeadStatus; status_label: string; reason?: string; invited?: boolean; summary?: string; called_at?: string; added_at?: string; calls: number; answers?: { q: string; a: string }[] };
 type Report = { total: number; waiting: number; calling: number; good_fit: number; moved: number; invited: number; needs_look: number; set_aside: number; answered: number; called: number; reasons: { key: string; text: string; count: number; status: 'set_aside' | 'needs_look' }[]; spent_inr: number; minutes: number; progress: number };
@@ -62,11 +66,17 @@ export default function LeadListPage() {
   const pickTab = (key: Tab) => {
     setTab(key);
     setPicked(new Set());
+    setGroup('');
     const url = new URL(window.location.href);
     url.searchParams.set('tab', key);
     window.history.replaceState(window.history.state, '', url);
   };
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  // Need a look and Set aside are worked through one reason at a time.
+  const [group, setGroup] = useState('');
+  const [waOpen, setWaOpen] = useState(false);
+  const [waTemplates, setWaTemplates] = useState<WaTemplate[] | null>(null);
+  const [waError, setWaError] = useState<string | null>(null);
   const [busy, setBusy] = useState('');
   const [adding, setAdding] = useState(false);
   const [upload, setUpload] = useState<{ added: number; skipped: { name: string; phone: string; why: string }[] } | null>(null);
@@ -106,7 +116,23 @@ export default function LeadListPage() {
     return () => clearInterval(t);
   }, [running, load]);
 
-  const rows = useMemo(() => (view ? view.rows.filter((r) => TABS.find((t) => t.key === tab)!.match(r.status)) : []), [view, tab]);
+  const tabRows = useMemo(() => (view ? view.rows.filter((r) => TABS.find((t) => t.key === tab)!.match(r.status)) : []), [view, tab]);
+  const grouped = tab === 'look' || tab === 'aside';
+  const groups = useMemo(() => (grouped ? reasonGroups(tabRows) : []), [grouped, tabRows]);
+  const rows = useMemo(() => (grouped && group ? tabRows.filter((r) => reasonGroup(r.reason) === group) : tabRows), [grouped, group, tabRows]);
+  const pickedRows = rows.filter((r) => picked.has(r.id));
+  const canMove = pickedRows.some((r) => r.status === 'good_fit');
+  const canMoveBack = pickedRows.some((r) => r.status === 'good_fit' || r.status === 'moved');
+  const canRecall = pickedRows.some((r) => r.status !== 'moved' && r.status !== 'calling');
+
+  const openWhatsApp = async () => {
+    setWaOpen(true);
+    if (waTemplates) return;
+    const r = await fetch(`/api/whatsapp/templates?school_id=${encodeURIComponent(schoolId)}`).catch(() => null);
+    const d = r ? await r.json().catch(() => ({})) : {};
+    setWaTemplates(d.templates ?? []);
+    setWaError(d.error ?? (r ? null : 'Could not load the templates.'));
+  };
 
   const act = async (action: string, body: Record<string, unknown> = {}) => {
     setBusy(action);
@@ -120,21 +146,22 @@ export default function LeadListPage() {
     } finally { setBusy(''); setMore(false); }
   };
 
-  const bulk = async (action: 'move' | 'move_back' | 'set_aside' | 'recall' | 'decline') => {
-    const ids = [...picked];
-    if (!ids.length) return;
-    if (action === 'move' && ids.length > 5 && !window.confirm(`Move ${ids.length} people into Candidates${list?.on_good_fit === 'move_and_invite' ? ' and send each of them the test link' : ''}?`)) return;
-    if (action === 'move_back' && !window.confirm(`Move ${ids.length} ${ids.length === 1 ? 'person' : 'people'} out of Candidates and back to Need a look? Nothing is deleted. A test link already sent cannot be taken back.`)) return;
-    if (action === 'decline' && !window.confirm(`Send a polite “not this time” message to ${ids.length} ${ids.length === 1 ? 'person' : 'people'}? Each is told once.`)) return;
+  const bulk = async (action: 'to_good_fit' | 'move' | 'move_back' | 'set_aside' | 'recall' | 'decline' | 'whatsapp', extra: Record<string, unknown> = {}): Promise<boolean> => {
+    const ids = pickedRows.map((r) => r.id);
+    if (!ids.length) return false;
+    if (action === 'move' && ids.length > 5 && !window.confirm(`Move ${ids.length} people into Candidates${list?.on_good_fit === 'move_and_invite' ? ' and send each of them the test link' : ''}?`)) return false;
+    if (action === 'move_back' && !window.confirm(`Move ${ids.length} ${ids.length === 1 ? 'person' : 'people'} back to Need a look? Nothing is deleted. A test link already sent cannot be taken back.`)) return false;
+    if (action === 'decline' && !window.confirm(`Send a polite “not this time” message to ${ids.length} ${ids.length === 1 ? 'person' : 'people'}? Each is told once.`)) return false;
     setBusy(action);
     try {
-      const r = await fetch(`/api/lead-lists/${id}/actions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ school_id: schoolId, action, lead_ids: ids }) });
+      const r = await fetch(`/api/lead-lists/${id}/actions`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ school_id: schoolId, action, lead_ids: ids, ...extra }) });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok) { toast(d.error || 'Could not do that.', 'error'); return; }
+      if (!r.ok) { toast(d.error || 'Could not do that.', 'error'); return false; }
       toast(d.message, 'success');
       setView(d.view);
       setPicked(new Set());
       void load();
+      return true;
     } finally { setBusy(''); }
   };
 
@@ -258,26 +285,48 @@ export default function LeadListPage() {
               })}
             </div>
 
+            {groups.length > 1 && (
+              <div className="flex flex-wrap items-center gap-1.5 px-4 py-2.5 border-b border-slate-200 text-xs" aria-label="Filter by reason">
+                <span className="text-slate-500 mr-1">Why:</span>
+                <button type="button" onClick={() => { setGroup(''); setPicked(new Set()); }} aria-pressed={!group}
+                  className={`rounded-full border px-2.5 py-1 font-semibold cursor-pointer ${!group ? 'border-indigo-300 bg-indigo-50 text-indigo-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`}>
+                  All <span className="text-slate-400">{tabRows.length}</span>
+                </button>
+                {groups.map((g) => (
+                  <button key={g.group} type="button" onClick={() => { setGroup(g.group); setPicked(new Set()); }} aria-pressed={group === g.group}
+                    className={`max-w-[18rem] truncate rounded-full border px-2.5 py-1 font-semibold cursor-pointer ${group === g.group ? 'border-indigo-300 bg-indigo-50 text-indigo-800' : 'border-slate-200 text-slate-600 hover:bg-slate-50'}`} title={g.group}>
+                    {g.group} <span className="text-slate-400">{g.count}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
             {rows.length > 0 && (
               <div className="flex flex-wrap items-center gap-2 px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-sm">
-                <button type="button" onClick={() => setPicked(picked.size === rows.length ? new Set() : new Set(rows.map((r) => r.id)))} className="font-semibold text-slate-700 cursor-pointer">
-                  {picked.size === rows.length ? 'Clear' : `Select all ${rows.length}`}
+                <button type="button" onClick={() => setPicked(pickedRows.length === rows.length ? new Set() : new Set(rows.map((r) => r.id)))} className="font-semibold text-slate-700 cursor-pointer">
+                  {pickedRows.length === rows.length ? 'Clear' : `Select all ${rows.length}`}
                 </button>
-                {picked.size > 0 && <span className="text-slate-500">{picked.size} selected:</span>}
-                {picked.size > 0 && (tab === 'look' || tab === 'aside') && (
+                {pickedRows.length > 0 && <span className="text-slate-500">{pickedRows.length} selected:</span>}
+                {pickedRows.length > 0 && (tab === 'look' || tab === 'aside') && (
+                  <button type="button" onClick={() => void bulk('to_good_fit')} disabled={!!busy} className={buttonClass('primary', 'sm')}><Sparkles className="w-4 h-4" /> Move to Good fits</button>
+                )}
+                {pickedRows.length > 0 && tab === 'good' && canMove && (
                   <button type="button" onClick={() => void bulk('move')} disabled={!!busy} className={buttonClass('primary', 'sm')}><UserCheck className="w-4 h-4" /> Move to Candidates</button>
                 )}
-                {picked.size > 0 && tab === 'good' && (
-                  <button type="button" onClick={() => void bulk('move_back')} disabled={!!busy} className={buttonClass('secondary', 'sm')}><RotateCcw className="w-4 h-4" /> Move back to Need a look</button>
+                {pickedRows.length > 0 && tab === 'good' && canMoveBack && (
+                  <button type="button" onClick={() => void bulk('move_back')} disabled={!!busy} className={buttonClass('secondary', 'sm')}><RotateCcw className="w-4 h-4" /> Back to Need a look</button>
                 )}
-                {picked.size > 0 && (tab === 'look' || tab === 'queue') && (
+                {pickedRows.length > 0 && (tab === 'look' || tab === 'queue') && (
                   <button type="button" onClick={() => void bulk('set_aside')} disabled={!!busy} className={buttonClass('secondary', 'sm')}><UserX className="w-4 h-4" /> Set aside</button>
                 )}
-                {picked.size > 0 && tab === 'aside' && (
-                  <>
-                    <button type="button" onClick={() => void bulk('recall')} disabled={!!busy} className={buttonClass('secondary', 'sm')}><RotateCcw className="w-4 h-4" /> Call again</button>
-                    <button type="button" onClick={() => void bulk('decline')} disabled={!!busy} className={buttonClass('ghost', 'sm')}>Send polite decline</button>
-                  </>
+                {pickedRows.length > 0 && tab !== 'queue' && canRecall && (
+                  <button type="button" onClick={() => void bulk('recall')} disabled={!!busy} className={buttonClass('secondary', 'sm')}><PhoneCall className="w-4 h-4" /> Call again</button>
+                )}
+                {pickedRows.length > 0 && (
+                  <button type="button" onClick={() => void openWhatsApp()} disabled={!!busy} className={buttonClass('secondary', 'sm')}><MessageCircle className="w-4 h-4" /> WhatsApp</button>
+                )}
+                {pickedRows.length > 0 && tab === 'aside' && (
+                  <button type="button" onClick={() => void bulk('decline')} disabled={!!busy} className={buttonClass('ghost', 'sm')}>Send polite decline</button>
                 )}
                 {busy && <Loader2 className="w-4 h-4 animate-spin text-slate-500" />}
               </div>
@@ -285,7 +334,7 @@ export default function LeadListPage() {
 
             {rows.length === 0 ? (
               <p className="p-8 text-center text-sm text-slate-500">
-                {tab === 'good' ? 'Good fits appear here as calls finish. They also go straight into Candidates.' : tab === 'look' ? 'Nobody needs a look right now.' : tab === 'aside' ? 'Nobody set aside yet.' : 'Nobody left to call.'}
+                {tab === 'good' ? 'Good fits appear here as calls finish, and when you move someone here from Need a look or Set aside. Move them to Candidates from here.' : tab === 'look' ? 'Nobody needs a look right now.' : tab === 'aside' ? 'Nobody set aside yet.' : 'Nobody left to call.'}
               </p>
             ) : (
               <ul className="divide-y divide-slate-100">
@@ -298,7 +347,7 @@ export default function LeadListPage() {
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <Link href={`/admin/candidates/${r.id}?from=${encodeURIComponent(`/admin/leads/${id}?tab=${tab}`)}`} className="font-bold text-slate-900 hover:text-indigo-700">{r.name}</Link>
-                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${PILL[r.status]}`}>{r.status === 'moved' && r.invited ? 'In Candidates · test sent' : r.status_label}</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${PILL[r.status]}`}>{r.status === 'moved' ? (r.invited ? 'In Candidates · test sent' : 'In Candidates') : r.status === 'good_fit' ? 'Good fit · not in Candidates yet' : r.status_label}</span>
                         <span className="text-xs text-slate-500">{[r.phone, r.subject, r.added_at && `Added ${formatDay(r.added_at)}`].filter(Boolean).join(' · ')}</span>
                         {r.status === 'moved' && <RegistrationBadges person={registrations?.people?.[r.id]} />}
                       </div>
@@ -320,6 +369,36 @@ export default function LeadListPage() {
             {rows.length > 300 && <p className="px-4 py-3 text-xs text-slate-500 border-t border-slate-100">Showing 300 of {rows.length}. Download the list for everyone.</p>}
           </section>
         </>
+      )}
+
+      {waOpen && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4" role="dialog" aria-modal="true" aria-label="Send a WhatsApp message">
+          <div className="mt-10 w-full max-w-2xl space-y-3 rounded-3xl bg-white p-5 shadow-xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-black text-slate-900">WhatsApp {pickedRows.length} {pickedRows.length === 1 ? 'person' : 'people'}</h2>
+                <p className="text-sm text-slate-500">Each gets the message with their own name and details. Put a tag like {'{first_name}'} in a blank and it is filled per person.</p>
+              </div>
+              <button type="button" onClick={() => setWaOpen(false)} aria-label="Close" className="rounded-xl border border-slate-200 p-2 text-slate-500 hover:bg-slate-50"><X className="h-4 w-4" /></button>
+            </div>
+            {waTemplates === null ? (
+              <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 className="h-4 w-4 animate-spin" /> Loading the approved templates…</p>
+            ) : (
+              <TemplateComposer
+                templates={waTemplates}
+                values={TAG_PLACEHOLDERS}
+                needsConsent={false}
+                loadError={waError}
+                onSend={async (template) => {
+                  const ok = await bulk('whatsapp', { template });
+                  if (ok) setWaOpen(false);
+                  return ok;
+                }}
+              />
+            )}
+            <p className="text-xs text-slate-500">People who replied STOP, or who never agreed to WhatsApp, are skipped and counted in the result.</p>
+          </div>
+        </div>
       )}
 
       {adding && (
