@@ -1,4 +1,5 @@
-import { after, NextRequest } from 'next/server';
+import { NextRequest } from 'next/server';
+import { after } from '@/lib/background';
 import { sendResetLink } from '@/lib/teacherAccounts/service';
 import { json, limit, readBody, withStore } from '../_shared';
 

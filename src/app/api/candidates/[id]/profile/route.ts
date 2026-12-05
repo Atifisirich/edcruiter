@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse, after } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { after } from '@/lib/background';
 import { db } from '@/lib/db';
 import { AuthError, assertSchoolActive, auditAsStaff, authErrorResponse, requireCandidateOrStaff } from '@/lib/auth';
 import { checkRateLimit } from '@/lib/rateLimit';

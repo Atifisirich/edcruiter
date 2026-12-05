@@ -79,7 +79,7 @@ const g = globalThis as unknown as { __fairReminderTimer?: ReturnType<typeof set
 
 /** Starts the ten-minute reminder run once. Called on any fair request, so it starts after a restart too. */
 export function ensureFairReminders(): void {
-  if (g.__fairReminderTimer || process.env.NODE_ENV === 'test') return;
+  if (g.__fairReminderTimer || process.env.NODE_ENV === 'test' || process.env.CRON_SECRET) return;
   g.__fairReminderTimer = setInterval(() => {
     const store = getFairStore();
     const teachers = getTeacherStore();

@@ -6,6 +6,7 @@ import type { BankState } from './testBank';
 import { candidateMatchesIdentifier } from './candidateMatch';
 import { weightedAverage100 } from './stageScores';
 import { createCoalescedWriter } from './coalescedWriter';
+import { track } from './background';
 import { workspaceBlockReason } from './schoolStatus';
 import { SLOKA_DEFAULT_SCHOOL, DEFAULT_USERS, SLOKA_HR_POLICIES, DEFAULT_RUBRIC_TEMPLATES, DEFAULT_QUESTIONNAIRES, SLOKA_SCHOOL_ID } from './defaultData';
 
@@ -190,7 +191,9 @@ class DB {
   // single follow-up write of the latest state (see coalescedWriter.ts) —
   // important when the data folder is cloud storage, which can't take a full
   // rewrite per change.
-  private save = createCoalescedWriter(() => this.writeNow());
+  private writer = createCoalescedWriter(() => this.writeNow());
+  // Tracked so the scheduler call can wait for a write still under way (see background.ts).
+  private save = () => track(this.writer());
 
   private async writeNow() {
     ensureDataDirExists();

@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse, after } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { after } from '@/lib/background';
 import { screeningSettingsOf } from '@/lib/screeningCall';
 import { autoCallNewApplicant } from '@/lib/screeningCallService';
 import { warmPack } from '@/lib/ensurePack';

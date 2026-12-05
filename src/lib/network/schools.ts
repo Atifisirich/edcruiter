@@ -278,7 +278,7 @@ const g = globalThis as unknown as { __jobAlertTimer?: ReturnType<typeof setInte
 
 /** Checks for new jobs every 30 minutes while the server runs. */
 export function ensureJobAlerts(): void {
-  if (g.__jobAlertTimer || process.env.NODE_ENV === 'test') return;
+  if (g.__jobAlertTimer || process.env.NODE_ENV === 'test' || process.env.CRON_SECRET) return;
   g.__jobAlertTimer = setInterval(() => {
     const net = getNetworkStore();
     const teachers = getTeacherStore();

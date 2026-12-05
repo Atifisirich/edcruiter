@@ -692,10 +692,19 @@ export function releaseUnplacedLeads(): number {
   return total;
 }
 
+let released = false;
+/** Runs `releaseUnplacedLeads` once per start of the app. */
+export function releaseUnplacedOnce(): void {
+  if (released) return;
+  released = true;
+  try { releaseUnplacedLeads(); } catch (e) { console.warn('Could not requeue uncalled leads:', e instanceof Error ? e.message : e); }
+}
+
 /** Keeps the lead-list calling queue moving every 20 seconds. Cheap when no list is running. */
 export function ensureCampaignTimer(): void {
-  if (g.__leadCampaignTimer) return;
-  try { releaseUnplacedLeads(); } catch (e) { console.warn('Could not requeue uncalled leads:', e instanceof Error ? e.message : e); }
+  releaseUnplacedOnce();
+  // On the server the once-a-minute scheduler call drives the queue instead (api/cron/tick).
+  if (g.__leadCampaignTimer || process.env.CRON_SECRET) return;
   g.__leadCampaignTimer = setInterval(() => { void runLeadCampaigns().catch((e) => console.warn('Lead campaign failed:', e instanceof Error ? e.message : e)); }, 20_000);
   g.__leadCampaignTimer.unref?.();
 }
@@ -707,7 +716,7 @@ export function ensureCampaignTimer(): void {
  */
 export function ensureRetrySweeper(): void {
   ensureCampaignTimer();
-  if (g.__screeningRetryTimer) return;
+  if (g.__screeningRetryTimer || process.env.CRON_SECRET) return;
   g.__screeningRetryTimer = setInterval(() => { void runScreeningSweep(); }, 5 * 60_000);
   g.__screeningRetryTimer.unref?.();
 }

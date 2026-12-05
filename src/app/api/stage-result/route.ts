@@ -1,4 +1,5 @@
-import { NextRequest, NextResponse, after } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { after } from '@/lib/background';
 import { candidateStageResults } from '@/lib/candidateResults';
 import { db } from '@/lib/db';
 import { salaryUpdates } from '@/lib/salary';

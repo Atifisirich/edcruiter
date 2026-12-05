@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'crypto';
-import { NextRequest, NextResponse, after } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { after } from '@/lib/background';
 import { db } from '@/lib/db';
 import { webhookToken } from '@/lib/screeningCall';
 import { finishLiveCall } from '@/lib/screeningCallService';

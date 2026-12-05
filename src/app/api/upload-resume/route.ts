@@ -1,4 +1,5 @@
-import { after, NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
+import { after } from '@/lib/background';
 import { logAiUsage } from '@/lib/aiUsage';
 import fs from 'fs';
 import { db } from '@/lib/db';
