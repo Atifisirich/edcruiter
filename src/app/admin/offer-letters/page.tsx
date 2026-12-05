@@ -5,16 +5,10 @@ import { FileText, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useAdmin } from '@/components/admin/adminContext';
 import { Badge, Card, CardHeader, EmptyState, PageHeader, buttonClass, inputClass } from '@/components/admin/ui';
 import { isHiringTeam, isManagement } from '@/lib/permissions';
-import { fillTemplate, OFFER_TAGS, STANDARD_LETTER, STARTER_TEMPLATE, tagsIn } from '@/lib/offerTemplates';
-import type { OfferLetterDetails, OfferLetterTemplate } from '@/lib/types';
-
-/** Made-up figures, only to show how a letter reads. Never sent. */
-const SAMPLE: OfferLetterDetails = {
-  candidate_id: '', candidate_name: 'Asha Reddy', candidate_email: '', candidate_phone: '', school_id: '', school_name: 'Your school',
-  designation: 'Primary teacher', subject: 'English', grade_segment: 'Grades 1 to 5', branch_name: 'Main campus', branch_location: '',
-  annual_ctc: '₹4,20,000', monthly_salary: '₹35,000', probation_period: '', notice_period: '', joining_date: '1 June 2027',
-  reporting_authority: 'The Principal', issue_date: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'long', year: 'numeric' }),
-};
+import { fillTemplateParts, OFFER_TAGS, sampleDetails, STANDARD_LETTER, STARTER_TEMPLATE, tagsIn } from '@/lib/offerTemplates';
+import type { OfferLetterTemplate } from '@/lib/types';
+import OfferLetterDocument from '@/components/offer/OfferLetterDocument';
+import SchoolLogoCard from '@/components/admin/SchoolLogoCard';
 
 type Draft = { id?: string; name: string; body: string };
 
@@ -24,7 +18,8 @@ type Draft = { id?: string; name: string; body: string };
  * prepares an offer. The standard Edcruiter letter is always there too.
  */
 export default function OfferLettersPage() {
-  const { schoolId, user, toast } = useAdmin();
+  const { school, schoolId, user, toast } = useAdmin();
+  const [showStandard, setShowStandard] = useState(false);
   const [templates, setTemplates] = useState<OfferLetterTemplate[] | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [preview, setPreview] = useState(false);
@@ -80,6 +75,11 @@ export default function OfferLettersPage() {
   };
 
   const unknown = draft ? tagsIn(draft.body).unknown : [];
+  // A made-up teacher at this school, only to show how a letter reads. Never sent.
+  const sample = sampleDetails(school);
+  const sender = school?.offer_email?.sender === 'school_address' && school.offer_email.address
+    ? `${school.offer_email.name || 'HR'} at ${school.name}, replies to ${school.offer_email.address}`
+    : 'the HR person who sends it, replies to their own email';
 
   return (
     <div className="space-y-6 max-w-3xl">
@@ -88,6 +88,8 @@ export default function OfferLettersPage() {
         description="Keep your school's own offer letters here. When HR prepares an offer, they choose one, and the teacher's name, salary, campus and joining date are filled in."
         actions={!draft && <button type="button" onClick={() => { setDraft({ name: '', body: STARTER_TEMPLATE }); setPreview(false); }} className={buttonClass('primary')}><Plus className="w-4 h-4" /> Add a letter</button>}
       />
+
+      {user && isHiringTeam(user.role) && <SchoolLogoCard />}
 
       {draft && (
         <Card>
@@ -103,10 +105,15 @@ export default function OfferLettersPage() {
             </div>
             <div className="flex gap-2 text-sm">
               <button type="button" onClick={() => setPreview(false)} className={`px-3 py-1.5 rounded-lg font-semibold cursor-pointer ${!preview ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>Write</button>
-              <button type="button" onClick={() => setPreview(true)} className={`px-3 py-1.5 rounded-lg font-semibold cursor-pointer ${preview ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>Preview with sample details</button>
+              <button type="button" onClick={() => setPreview(true)} className={`px-3 py-1.5 rounded-lg font-semibold cursor-pointer ${preview ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>Preview</button>
             </div>
             {preview ? (
-              <div className="whitespace-pre-wrap rounded-xl border border-slate-200 bg-white p-5 text-sm leading-relaxed text-slate-800 min-h-[16rem]">{fillTemplate(draft.body, SAMPLE).text}</div>
+              <div className="space-y-2">
+                <p className="text-xs text-slate-500">How the teacher sees it, filled in for a sample teacher ({sample.candidate_name}, {sample.monthly_salary} a month). Real offers use the teacher&apos;s own details.</p>
+                <div className="rounded-xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs">
+                  <OfferLetterDocument details={sample} logoUrl={school?.logo_url} parts={fillTemplateParts(draft.body, sample)} />
+                </div>
+              </div>
             ) : (
               <textarea ref={box} value={draft.body} onChange={(e) => setDraft({ ...draft, body: e.target.value })} rows={16} aria-label="Letter" className={`${inputClass} font-mono !text-[13px] leading-relaxed`} />
             )}
@@ -120,6 +127,7 @@ export default function OfferLettersPage() {
       )}
 
       <Card padded={false}>
+        <p className="px-5 pt-4 text-xs text-slate-500">Emailed offers come from {sender}.{user?.role === 'SCHOOL_ADMIN' ? ' Change this in Settings.' : ' The school admin can change this in Settings.'}</p>
         <ul className="divide-y divide-slate-100">
           <li className="flex items-center justify-between gap-3 px-5 py-4">
             <div className="flex items-center gap-3 min-w-0">
@@ -129,8 +137,18 @@ export default function OfferLettersPage() {
                 <p className="text-xs text-slate-500">Appointment letter with a salary table. Always available.</p>
               </div>
             </div>
-            <Badge tone="slate">Built in</Badge>
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => setShowStandard((v) => !v)} className={buttonClass('secondary', 'sm')}>{showStandard ? 'Hide' : 'Preview'}</button>
+              <Badge tone="slate">Built in</Badge>
+            </div>
           </li>
+          {showStandard && (
+            <li className="px-5 py-5 bg-slate-50">
+              <div className="rounded-xl border border-slate-200 bg-white p-6 sm:p-8">
+                <OfferLetterDocument details={sample} logoUrl={school?.logo_url} />
+              </div>
+            </li>
+          )}
           {templates?.map((t) => (
             <li key={t.id} className="flex items-center justify-between gap-3 px-5 py-4">
               <div className="flex items-center gap-3 min-w-0">

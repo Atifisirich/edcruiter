@@ -13,6 +13,8 @@ import { reportSettingsOf } from '@/lib/teachingProfile';
 import ScreeningCallSettingsCard from '@/components/admin/ScreeningCallSettingsCard';
 import GoogleMeetCard from '@/components/admin/GoogleMeetCard';
 import NotRespondingRuleCard from '@/components/admin/NotRespondingRuleCard';
+import SchoolLogoCard from '@/components/admin/SchoolLogoCard';
+import OfferEmailCard from '@/components/admin/OfferEmailCard';
 
 const BAND_STYLE: Record<ShortlistBand['tone'], { box: string; name: string }> = {
   danger: { box: 'border-rose-200 bg-rose-50/60', name: 'Needs work' },
@@ -557,6 +559,10 @@ export default function SettingsPage() {
       <ScreeningCallSettingsCard />
 
       <NotRespondingRuleCard />
+
+      <SchoolLogoCard />
+
+      <OfferEmailCard />
 
       <RolesCard />
 

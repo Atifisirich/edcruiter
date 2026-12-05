@@ -138,9 +138,29 @@ export function letterDetails(candidate: Candidate, school: Pick<School, 'id' | 
   };
 }
 
-/** Fills a template's tags. `missing` lists the tags that had nothing to fill them. */
-export function fillTemplate(body: string, d: OfferLetterDetails): { text: string; missing: string[] } {
-  const values: Record<string, string> = {
+/**
+ * A made-up teacher at this school, to show how a letter reads while it is
+ * written. Never sent. The school's own name, campus and signatory are used,
+ * so the preview looks like the real letter.
+ */
+export function sampleDetails(school: Pick<School, 'id' | 'name' | 'primary_contact' | 'branches'> | null | undefined, todayIso?: string): OfferLetterDetails {
+  const branch = school?.branches?.[0];
+  const join = new Date(); join.setMonth(join.getMonth() + 1, 1);
+  return {
+    candidate_id: 'cand_sample', candidate_name: 'Asha Reddy (sample teacher)', candidate_email: 'asha.reddy@example.com', candidate_phone: '98765 43210',
+    school_id: school?.id ?? '', school_name: school?.name || 'Your school',
+    designation: 'Teacher – English', subject: 'English', grade_segment: 'Grades 1 to 5',
+    branch_name: branch?.name || 'Main campus', branch_location: branch?.location ?? '',
+    annual_ctc: inr(35000 * 12), monthly_salary: inr(35000), probation_period: '', notice_period: '',
+    joining_date: longDate(`${join.getFullYear()}-${String(join.getMonth() + 1).padStart(2, '0')}-01`),
+    reporting_authority: school?.primary_contact?.name || 'The Principal',
+    issue_date: longDate(todayIso),
+  };
+}
+
+/** Filled values for each tag, from the letter's details. */
+function tagValues(d: OfferLetterDetails): Record<string, string> {
+  return {
     candidate_name: d.candidate_name,
     designation: d.designation,
     subject: d.subject,
@@ -153,16 +173,87 @@ export function fillTemplate(body: string, d: OfferLetterDetails): { text: strin
     signatory: d.reporting_authority,
     date: d.issue_date,
   };
-  const missing = new Set<string>();
-  const text = body.replace(/\{([a-z_]+)\}/g, (all, tag: string) => {
-    const v = values[tag];
-    if (v === undefined) return all;
-    if (!v.trim()) { missing.add(tag); return `[${OFFER_TAGS.find((t) => t.tag === tag)?.label ?? tag} missing]`; }
-    return v;
-  });
+}
+
+/** A piece of a filled letter: plain text, a tag with nothing to fill it, or something in braces that is not a tag. */
+export type LetterPart = { text: string } | { missing: string; label: string } | { unknown: string };
+
+/**
+ * A template filled in, kept in pieces so a preview can mark what is missing
+ * instead of showing a tag in braces. The agreed conditions follow the letter,
+ * as in fillTemplate.
+ */
+export function fillTemplateParts(body: string, d: OfferLetterDetails): LetterPart[] {
+  const values = tagValues(d);
+  const parts: LetterPart[] = [];
+  const push = (text: string) => {
+    if (!text) return;
+    const last = parts[parts.length - 1];
+    if (last && 'text' in last) last.text += text; else parts.push({ text });
+  };
+  let at = 0;
+  for (const m of body.matchAll(/\{([a-z_]+)\}/g)) {
+    push(body.slice(at, m.index));
+    at = (m.index ?? 0) + m[0].length;
+    const v = values[m[1]];
+    if (v === undefined) parts.push({ unknown: m[1] });
+    else if (!v.trim()) parts.push({ missing: m[1], label: OFFER_TAGS.find((t) => t.tag === m[1])?.label ?? m[1] });
+    else push(v);
+  }
+  push(body.slice(at));
   // A school's own letter has no place for these, so they follow it.
-  const extra = d.terms?.length ? ['', '', 'Agreed conditions:', ...d.terms.map((t) => `- ${t}`)].join(String.fromCharCode(10)) : '';
-  return { text: text + extra, missing: [...missing] };
+  if (d.terms?.length) push(['', '', 'Agreed conditions:', ...d.terms.map((t) => `- ${t}`)].join(String.fromCharCode(10)));
+  return parts;
+}
+
+/** Fills a template's tags. `missing` lists the tags that had nothing to fill them. */
+export function fillTemplate(body: string, d: OfferLetterDetails): { text: string; missing: string[] } {
+  const parts = fillTemplateParts(body, d);
+  const missing = [...new Set(parts.flatMap((p) => ('missing' in p ? [p.missing] : [])))];
+  const text = parts.map((p) => ('text' in p ? p.text : 'missing' in p ? `[${p.label} missing]` : `{${p.unknown}}`)).join('');
+  return { text, missing };
+}
+
+/** An address that can really be written to: lead imports without one get a placeholder ending in .local. */
+export function isRealEmail(email: string | undefined | null): email is string {
+  const e = (email ?? '').trim();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e) && !e.toLowerCase().endsWith('.local');
+}
+
+/** The letter's reference number, the same on screen, on paper and in the email. */
+export function offerRef(d: Pick<OfferLetterDetails, 'candidate_id' | 'issue_date'>): string {
+  const year = /\d{4}/.exec(d.issue_date)?.[0] ?? String(new Date().getFullYear());
+  return `EDCRUITER/OFFER/${year}/${d.candidate_id.replace('cand_', '').toUpperCase()}`;
+}
+
+/** The standard letter's salary split, rupees a month. */
+export function salarySplit(monthly: number): { basic: number; hra: number; special: number; total: number } {
+  const total = Math.round(monthly);
+  const basic = Math.round(total * 0.5);
+  const hra = Math.round(total * 0.25);
+  return { basic, hra, special: total - basic - hra, total };
+}
+
+/** Rupees a month as written in the letter ("₹35,000"), back to a number. */
+export const monthlyOf = (d: Pick<OfferLetterDetails, 'monthly_salary'>) => Number(d.monthly_salary.replace(/[^\d]/g, '')) || 0;
+
+/**
+ * The standard letter as plain paragraphs, for the email and the teacher's
+ * page. Says the same as the printed standard letter.
+ */
+export function standardLetterText(d: OfferLetterDetails): string {
+  const s = salarySplit(monthlyOf(d));
+  const r = (n: number) => `₹${n.toLocaleString('en-IN')}`;
+  const school = d.school_name || 'the school';
+  return [
+    `Dear ${d.candidate_name},`,
+    `On behalf of ${school}, we are pleased to offer you the position of ${d.designation}${d.grade_segment ? ` (${d.grade_segment})` : ''}${d.branch_name ? ` at our ${d.branch_name} campus` : ''}. This offer follows your assessment, your teaching demonstration and your interviews with us.`,
+    `Your salary will be ${d.monthly_salary} a month (${d.annual_ctc} a year): basic salary ${r(s.basic)}, house rent allowance ${r(s.hra)} and special allowance ${r(s.special)} a month.`,
+    `Your joining date is ${d.joining_date}.`,
+    ...(d.terms?.length ? [['Agreed conditions:', ...d.terms.map((t) => `- ${t}`)].join(String.fromCharCode(10))] : []),
+    `Probation, working hours and notice period are as set out in ${school}'s HR policies, which you accepted during your assessment. You are expected to follow the school's child safeguarding code at all times.`,
+    ['Warm regards,', d.reporting_authority, school].filter(Boolean).join(String.fromCharCode(10)),
+  ].join(String.fromCharCode(10, 10));
 }
 
 /**

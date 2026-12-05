@@ -57,13 +57,20 @@ export async function sendEmail(params: {
   fromName?: string;
   /** Where a reply should go, for example the school's hiring contact. */
   replyTo?: string;
+  /**
+   * The whole name the inbox shows, e.g. "Priya at Green Valley" for an offer
+   * letter. The address stays Edcruiter's own; only a verified domain can send.
+   */
+  displayName?: string;
 }): Promise<EmailOutcome> {
   const apiKey = process.env.RESEND_API_KEY;
   const kind = params.kind ?? 'account';
   const from = kind === 'interview'
     ? process.env.RESEND_INTERVIEW_FROM_EMAIL || process.env.RESEND_FROM_EMAIL
     : process.env.RESEND_FROM_EMAIL;
-  const name = kind === 'interview'
+  const name = params.displayName?.trim()
+    ? params.displayName
+    : kind === 'interview'
     ? (params.fromName ? `${params.fromName} via Edcruiter` : 'Edcruiter Interviews')
     : 'Edcruiter';
   if (!apiKey || !from) {

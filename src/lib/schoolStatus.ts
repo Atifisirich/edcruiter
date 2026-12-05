@@ -53,10 +53,16 @@ export function stripProtectedSchoolFields(
   return clean;
 }
 
-/** A school as it may be sent to a browser: the Google permission never leaves the server. */
-export function schoolForClient<T extends { google_calendar?: { refresh_token_encrypted?: string } }>(school: T): T {
-  if (!school.google_calendar) return school;
+/**
+ * A school as it may be sent to a browser: the Google permission never leaves
+ * the server, and the logo goes by its link (logo_url), not its bytes.
+ */
+export function schoolForClient<T extends { google_calendar?: { refresh_token_encrypted?: string }; logo_data?: string }>(school: T): T {
+  if (!school.google_calendar && !school.logo_data) return school;
+  const out: T = { ...school };
+  delete out.logo_data;
+  if (!school.google_calendar) return out;
   const safe: { refresh_token_encrypted?: string } = { ...school.google_calendar };
   delete safe.refresh_token_encrypted;
-  return { ...school, google_calendar: safe };
+  return { ...out, google_calendar: safe };
 }

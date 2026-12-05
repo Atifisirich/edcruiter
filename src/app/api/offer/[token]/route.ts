@@ -8,6 +8,7 @@ import {
   looksLikeOfferToken,
   offerAnswer,
 } from '@/lib/offerResponse';
+import { isRealEmail } from '@/lib/offerTemplates';
 import type { Candidate } from '@/lib/types';
 
 /**
@@ -41,6 +42,13 @@ function view(c: Candidate) {
     status: answer,
     answered_at: answer === 'accepted' ? c.offer_accepted_at : answer === 'declined' ? c.rejected_by_candidate_at : null,
     reason: answer === 'declined' ? declineReasonText(c) : null,
+    // The letter itself, as the school sent it, so the teacher can read and print it.
+    letter: c.offer_letter ? { details: c.offer_letter.details, text: c.offer_letter.text ?? null } : null,
+    // Where the teacher can write with a question: whoever the emailed letter said replies go to, else the school.
+    reply_to: [...(c.offer_sends ?? [])].reverse().find((r) => r.reply_to)?.reply_to
+      || (school?.offer_email?.sender === 'school_address' && isRealEmail(school.offer_email.address) ? school.offer_email.address : '')
+      || (isRealEmail(school?.primary_contact?.email) ? school!.primary_contact.email : '')
+      || null,
     // The school withdrew the offer, or there is no offer to answer.
     closed: !!c.rejected_by_school_at || !c.offer_letter_sent_at || (answer === 'pending' && !!(c.joined_at || c.not_joined_at)),
   };

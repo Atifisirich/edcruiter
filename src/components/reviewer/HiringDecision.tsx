@@ -11,8 +11,10 @@ import { isHiringTeam } from '@/lib/permissions';
 import { useReviewAccess } from './useReviewAccess';
 import OfferDispatch from './OfferDispatch';
 import OfferLetterModal, { offerLink } from './OfferLetterModal';
+import OfferSendChoices, { useSendChoices } from '@/components/offer/OfferSendChoices';
+import { sendHistory } from '@/lib/offerSending';
 
-type Panel = 'reject' | 'stop' | 'declined' | 'offer_declined' | 'joined' | 'not_joined' | null;
+type Panel = 'reject' | 'stop' | 'declined' | 'offer_declined' | 'joined' | 'not_joined' | 'already_sent' | 'resend' | null;
 
 const shortDay = (iso: string) => {
   const d = /^\d{4}-\d{2}-\d{2}$/.test(iso) ? new Date(`${iso}T00:00:00`) : new Date(iso);
@@ -68,8 +70,12 @@ export default function HiringDecision({
   const onHold = !closed && !shortlisted && candidate.shortlist_status === 'hold';
   const round = rounds.length ? currentRound(candidate, rounds) : null;
   const offerSent = !!candidate.offer_letter_sent_at;
+  // How the offer goes (or went) to the teacher: when marking an offer sent outside the app, and when sending it again.
+  const sentOutside = useSendChoices(candidate.id, candidate.phone, false, panel === 'already_sent');
+  const canEmailAgain = !!candidate.offer_letter && !!candidate.offer_token;
+  const sendAgain = useSendChoices(candidate.id, candidate.phone, canEmailAgain, panel === 'resend');
 
-  const send = async (action: DecisionAction, extra: { round?: string; note?: string; reason_key?: string; date?: string } = {}) => {
+  const send = async (action: DecisionAction | 'offer_send', extra: { round?: string; note?: string; reason_key?: string; date?: string; sending?: unknown } = {}) => {
     setBusy(true);
     setError('');
     setMessage('');
@@ -129,6 +135,28 @@ export default function HiringDecision({
     );
     return (
       <div className="space-y-3 p-4 rounded-2xl border border-slate-200 bg-slate-50/60">
+        <div className="space-y-1">
+          <p className="text-xs font-bold text-slate-700">How the offer was sent</p>
+          <ul className="space-y-0.5">
+            {sendHistory(candidate).map((line, i) => <li key={i} className="text-xs text-slate-700">{line}</li>)}
+          </ul>
+          {hr && panel !== 'resend' && (
+            <button type="button" disabled={busy} onClick={() => { setPanel('resend'); setError(''); }} className={`${btn} mt-1 bg-white border border-slate-300 text-slate-800`}>
+              Send again or record another way
+            </button>
+          )}
+        </div>
+        {hr && panel === 'resend' && (
+          <div className="space-y-3 p-3 rounded-xl border border-slate-200 bg-white">
+            <OfferSendChoices state={sendAgain.state} setState={sendAgain.setState} info={sendAgain.info} allowAppEmail={canEmailAgain} />
+            <div className="flex flex-wrap gap-2">
+              <button type="button" disabled={busy || sendAgain.choices.length === 0} onClick={() => send('offer_send', { sending: sendAgain.choices })} className={`${btn} bg-emerald-600 text-white`}>
+                {sendAgain.choices.some((c) => c.channel === 'app_email') ? 'Email it now' : 'Save'}
+              </button>
+              {cancel}
+            </div>
+          </div>
+        )}
         {link ? (
           <div className="space-y-1.5">
             <p className="text-xs font-bold text-slate-700">Offer link for the teacher to accept or decline</p>
@@ -382,7 +410,6 @@ export default function HiringDecision({
               candidate={candidate}
               school={null}
               details={candidate.offer_letter.details}
-              monthly={Number(candidate.offer_letter.details.monthly_salary.replace(/\D/g, '')) || 0}
               sentText={candidate.offer_letter.text}
               template={candidate.offer_letter.text ? { name: candidate.offer_letter.template_name, body: '' } : null}
               onClose={() => setViewLetter(false)}
@@ -393,11 +420,11 @@ export default function HiringDecision({
               {!offerSent && (
                 <OfferDispatch
                   candidate={candidate}
-                  onSent={(next) => { if (next) onChanged(next); setMessage('Offer letter sent.'); }}
+                  onSent={(next, said) => { if (next) onChanged(next); setMessage(said || 'Offer letter sent.'); }}
                 />
               )}
-              {!offerSent && (
-                <button type="button" disabled={busy} onClick={() => send('offer_sent')} className="px-4 py-2.5 rounded-xl bg-white border border-emerald-300 text-emerald-800 text-sm font-bold cursor-pointer disabled:opacity-50">
+              {!offerSent && panel !== 'already_sent' && (
+                <button type="button" disabled={busy} onClick={() => { setPanel('already_sent'); setError(''); }} className="px-4 py-2.5 rounded-xl bg-white border border-emerald-300 text-emerald-800 text-sm font-bold cursor-pointer disabled:opacity-50">
                   Offer already sent
                 </button>
               )}
@@ -406,6 +433,16 @@ export default function HiringDecision({
                   The teacher declined
                 </button>
               )}
+            </div>
+          )}
+          {!offerSent && panel === 'already_sent' && can('offer_sent') && (
+            <div className="space-y-3 p-4 rounded-2xl border border-emerald-200 bg-emerald-50/40">
+              <p className="text-xs text-slate-600">You sent the offer outside Edcruiter. Say how, so the team can see it.</p>
+              <OfferSendChoices state={sentOutside.state} setState={sentOutside.setState} info={sentOutside.info} allowAppEmail={false} />
+              <div className="flex flex-wrap gap-2">
+                <button type="button" disabled={busy || sentOutside.choices.length === 0} onClick={() => send('offer_sent', { sending: sentOutside.choices })} className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold cursor-pointer disabled:opacity-50">Mark offer as sent</button>
+                <button type="button" disabled={busy} onClick={() => { setPanel(null); setError(''); }} className="px-4 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700 cursor-pointer">Cancel</button>
+              </div>
             </div>
           )}
           {offerSent && offerAnswerBox()}

@@ -8,6 +8,7 @@ import { authErrorResponse, auditAsStaff, requireNewSignup, requireSchoolAccess,
 import { schoolForClient, stripProtectedSchoolFields } from '@/lib/schoolStatus';
 import { parseSeatLimits, SEAT_TYPES } from '@/lib/seats';
 import { ruleOf } from '@/lib/notResponding';
+import { parseOfferEmailSetting } from '@/lib/offerSending';
 
 export async function GET(req: NextRequest) {
   try {
@@ -153,6 +154,14 @@ export async function PUT(req: NextRequest) {
     // few identity fields; a school admin sending status: 'active' used to
     // approve their own school.
     const cleaned = stripProtectedSchoolFields(updates || {}, ctx.isSuperAdmin);
+    // The logo has its own route, which checks the picture (schools/[id]/logo).
+    delete cleaned.logo_data;
+    if (!ctx.isSuperAdmin) delete cleaned.logo_url;
+    if ('offer_email' in cleaned) {
+      const parsed = parseOfferEmailSetting(cleaned.offer_email, ctx.user.name);
+      if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
+      cleaned.offer_email = parsed.setting;
+    }
     if ('report_settings' in cleaned) {
       // Two switches and nothing else, whatever the client sent.
       const rs = (cleaned.report_settings && typeof cleaned.report_settings === 'object' ? cleaned.report_settings : {}) as Record<string, unknown>;

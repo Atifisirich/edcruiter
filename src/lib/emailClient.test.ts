@@ -82,6 +82,19 @@ describe('sending', () => {
     expect(body.reply_to).toBe('principal@gvs.edu');
   });
 
+  it('sends an offer letter in the HR person’s name, still from the verified address, with replies to them', async () => {
+    vi.stubEnv('RESEND_API_KEY', 're_test_key');
+    vi.stubEnv('RESEND_FROM_EMAIL', 'no-reply@edcruiter.com');
+    vi.stubEnv('RESEND_INTERVIEW_FROM_EMAIL', 'interviews@edcruiter.com');
+    const sent = stubResend();
+
+    await sendEmail({ to: 'teacher@school.edu', subject: 'Offer', html: 'h', text: 't', kind: 'interview', displayName: 'Priya at Green Valley', replyTo: 'priya@gvs.edu' });
+
+    const { body } = sent();
+    expect(body.from).toBe('Priya at Green Valley <interviews@edcruiter.com>');
+    expect(body.reply_to).toBe('priya@gvs.edu');
+  });
+
   it('falls back to the account address for interview mail when no interview address is set', async () => {
     vi.stubEnv('RESEND_API_KEY', 're_test_key');
     vi.stubEnv('RESEND_FROM_EMAIL', 'no-reply@edcruiter.com');

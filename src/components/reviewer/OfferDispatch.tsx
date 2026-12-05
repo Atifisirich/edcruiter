@@ -23,7 +23,7 @@ export default function OfferDispatch({
   recordSentAt,
 }: {
   candidate: Candidate;
-  onSent: (next?: Candidate) => void;
+  onSent: (next?: Candidate, message?: string) => void;
   /** Set when the offer already went out and only a copy is being added: the day it was sent. */
   recordSentAt?: string;
 }) {
@@ -124,12 +124,11 @@ export default function OfferDispatch({
           candidate={candidate}
           school={school}
           details={letterDetails(candidate, school, { monthly, joining_iso: joining, campus: branchName }, recordSentAt ? isoDay(today) : undefined)}
-          monthly={monthly}
           template={template}
           send={{ monthly, joining_iso: joining, campus: branchName, template_id: template?.id }}
           recordOnly={!!recordSentAt}
           onClose={() => setPreviewing(false)}
-          onDispatched={(next) => { setPreviewing(false); setOpen(false); onSent(next); }}
+          onDispatched={(next, message) => { setPreviewing(false); setOpen(false); onSent(next, message); }}
         />
       )}
     </div>

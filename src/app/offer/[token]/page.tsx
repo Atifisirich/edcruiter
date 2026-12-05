@@ -3,6 +3,8 @@
 import React, { use, useEffect, useState } from 'react';
 import { CheckCircle2, XCircle, Loader2 } from 'lucide-react';
 import { OFFER_DECLINE_REASONS, MAX_DECLINE_TEXT } from '@/lib/offerResponse';
+import type { OfferLetterDetails } from '@/lib/types';
+import OfferLetterDocument from '@/components/offer/OfferLetterDocument';
 
 interface OfferView {
   name: string;
@@ -18,6 +20,8 @@ interface OfferView {
   status: 'pending' | 'accepted' | 'declined';
   answered_at: string | null;
   reason: string | null;
+  letter: { details: OfferLetterDetails; text: string | null } | null;
+  reply_to: string | null;
   closed: boolean;
 }
 
@@ -36,6 +40,7 @@ export default function OfferAnswerPage({ params }: { params: Promise<{ token: s
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showLetter, setShowLetter] = useState(false);
 
   useEffect(() => {
     fetch(`/api/offer/${encodeURIComponent(token)}`, { cache: 'no-store' })
@@ -124,7 +129,28 @@ export default function OfferAnswerPage({ params }: { params: Promise<{ token: s
           ))}
         </dl>
         {offer.offer_sent_at ? <p className="mt-3 text-xs text-slate-400">Offer sent on {day(offer.offer_sent_at)}</p> : null}
+        {offer.letter ? (
+          <button type="button" onClick={() => setShowLetter((v) => !v)} className="mt-3 w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-800 active:bg-slate-50">
+            {showLetter ? 'Hide the offer letter' : 'Read the full offer letter'}
+          </button>
+        ) : null}
+        {offer.reply_to ? (
+          <p className="mt-3 text-xs text-slate-500">Questions? Write to <a href={`mailto:${offer.reply_to}`} className="font-semibold text-slate-800 underline">{offer.reply_to}</a></p>
+        ) : null}
       </section>
+
+      {showLetter && offer.letter ? (
+        <section className="mt-4 rounded-2xl bg-white p-5 shadow-sm">
+          <OfferLetterDocument
+            details={offer.letter.details}
+            logoUrl={offer.school_logo}
+            parts={offer.letter.text !== null ? [{ text: offer.letter.text }] : undefined}
+          />
+          <button type="button" onClick={() => window.print()} className="mt-5 w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-800 print:hidden">
+            Print or save as PDF
+          </button>
+        </section>
+      ) : null}
 
       {offer.status === 'accepted' ? (
         <Result tone="good" title="You accepted this offer" detail={`On ${day(offer.answered_at)}. ${offer.school_name} has been told. They will contact you about the next steps.`} />

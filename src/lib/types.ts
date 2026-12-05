@@ -340,6 +340,43 @@ export interface School {
   pay_guide?: PayGuide;
   /** The school's own offer letter templates, next to the standard letter. See offerTemplates.ts. */
   offer_letter_templates?: OfferLetterTemplate[];
+  /**
+   * The school's logo as uploaded, a data URL (PNG, JPEG or WebP). Never sent to a browser as is:
+   * logo_url then points at /api/schools/<id>/logo, which serves it. See schoolLogo.ts.
+   */
+  logo_data?: string;
+  /** Who an offer letter emailed from the app seems to come from, and where the teacher's reply goes. Set by the school admin. See offerSending.ts. */
+  offer_email?: OfferEmailSetting;
+}
+
+/** Who offer letter emails come from. Absent means 'hr_person'. */
+export interface OfferEmailSetting {
+  /** 'hr_person': the HR person who sends it, with their own email for replies. 'school_address': one school address for every offer. */
+  sender: 'hr_person' | 'school_address';
+  /** For 'school_address': where replies go, e.g. hr@school.com. */
+  address?: string;
+  /** For 'school_address': the name shown before "at <School>", e.g. "HR team". */
+  name?: string;
+  updated_by?: string;
+  updated_at?: string;
+}
+
+/** How an offer letter reached the teacher. */
+export type OfferSendChannel = 'app_email' | 'own_email' | 'whatsapp' | 'in_person' | 'other';
+
+/** One time the offer letter went to the teacher, and how. See offerSending.ts. */
+export interface OfferSendRecord {
+  channel: OfferSendChannel;
+  at: string;
+  by_id: string;
+  by_name: string;
+  /** The email address or phone number it went to. */
+  to?: string;
+  /** Emailed from the app: the name the teacher saw it from, and where their reply goes. */
+  from_name?: string;
+  reply_to?: string;
+  /** In HR's words, for 'other' (or anything worth noting). */
+  note?: string;
 }
 
 /** One experience band of a job role, with the monthly gross pay it may be offered. */
@@ -1048,6 +1085,8 @@ export interface Candidate {
   offer_letter_sent_at?: string;
   /** The letter that was sent, as filled in, so it can be opened and printed again. */
   offer_letter?: SentOfferLetter;
+  /** Each time the offer went to the teacher: how, to where, when and by whom. Older offers have none. */
+  offer_sends?: OfferSendRecord[];
   /** School rejected the candidate */
   rejected_by_school_at?: string;
   /** When the candidate was told their application was declined (sent at most once). */

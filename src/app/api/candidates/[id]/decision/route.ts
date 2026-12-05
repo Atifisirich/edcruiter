@@ -8,6 +8,8 @@ import { canDecideRound, roundsFor } from '@/lib/reviewRounds';
 import { reviewStillOwed } from '@/lib/roundReview';
 import { matchRole } from '@/lib/payGuide';
 import { buildSentLetter } from '@/lib/offerTemplates';
+import { parseSendChoices, sendLine } from '@/lib/offerSending';
+import { deliverOffer } from '@/lib/offerDelivery';
 import { notifyPassedTo } from '@/lib/reviewNotify';
 import { isAdmin } from '@/lib/permissions';
 import type { ReviewRound, RoundAssignment } from '@/lib/types';
@@ -26,6 +28,11 @@ function refusal(action: unknown, roundName?: string): string {
       : 'Choose an interview round.';
   }
   return 'Only HR or the school admin can do this.';
+}
+
+/** Where links in an offer email point: the site's own address when set, else the address this request came to. */
+function offerOrigin(req: NextRequest): string {
+  return process.env.AUTH_URL || process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin;
 }
 
 /**
@@ -51,8 +58,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const rounds = roundsFor(db.getSchoolById(ctx.schoolId), db.getCandidateById(ctx.schoolId, id));
     const round = rounds.find((r) => r.id === body.round);
     const me = { role: ctx.role, role_id: ctx.user.role_id };
-    // Saving a copy of a letter needs the same permission as sending one.
-    if (!mayTake(body.action === 'offer_record' ? 'offer_sent' : body.action, me, round)) {
+    // Saving a copy of a letter, or sending it again, needs the same permission as sending one.
+    if (!mayTake(body.action === 'offer_record' || body.action === 'offer_send' ? 'offer_sent' : body.action, me, round)) {
       return NextResponse.json({ error: refusal(body.action, round?.name) }, { status: 403 });
     }
 
@@ -90,6 +97,23 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         details: `Saved a copy of the offer letter sent earlier: ${built.letter.details.monthly_salary} a month, joining ${built.letter.details.joining_date}.`,
       });
       return NextResponse.json({ success: true, message: 'Copy saved.', candidate: saved });
+    }
+
+    // The offer already went out: send it again (say by email from here), or record another way it went.
+    if (body.action === 'offer_send') {
+      const target = db.getCandidateById(ctx.schoolId, id);
+      const school = db.getSchoolById(ctx.schoolId);
+      if (!target || !school) return NextResponse.json({ error: 'Candidate not found' }, { status: 404 });
+      if (!target.offer_letter_sent_at) return NextResponse.json({ error: 'Mark the offer as sent first.' }, { status: 400 });
+      const choices = parseSendChoices(body.sending, target);
+      if (!choices.ok) return NextResponse.json({ error: choices.error }, { status: 400 });
+      const delivered = await deliverOffer({ school, letter: target.offer_letter, token: target.offer_token, choices: choices.choices, actor: ctx.user, origin: offerOrigin(req) });
+      if (!delivered.ok) return NextResponse.json({ error: delivered.error }, { status: 400 });
+      const saved = db.updateCandidate(ctx.schoolId, id, { offer_sends: [...(target.offer_sends ?? []), ...delivered.records] });
+      if (!saved) return NextResponse.json({ error: 'Could not save how it was sent.' }, { status: 500 });
+      auditAsStaff(ctx, ctx.schoolId, { action: 'DECISION_OFFER_SEND', resource: `Candidate: ${target.name}`, details: delivered.records.map(sendLine).join('. ') + '.' });
+      const emailed = delivered.records.some((r) => r.channel === 'app_email');
+      return NextResponse.json({ success: true, message: `${emailed ? 'Offer letter emailed.' : 'Saved.'}${delivered.note ? ` ${delivered.note}` : ''}`, candidate: saved });
     }
 
     if (!ACTIONS.has(body.action)) return NextResponse.json({ error: 'That action is not recognised.' }, { status: 400 });
@@ -133,6 +157,30 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (!built.ok) return NextResponse.json({ error: built.error }, { status: 400 });
       (outcome.updates as Record<string, unknown>).offer_letter = built.letter;
       letterNote = ` Letter: ${built.letter.template_name}, ${built.letter.details.monthly_salary} a month, joining ${built.letter.details.joining_date}.`;
+    }
+
+    // How the offer went to the teacher. "Email it from Edcruiter" sends it now, before anything is saved,
+    // so an offer is never recorded as emailed when the email did not go.
+    let sendNote = '';
+    if (input.action === 'offer_sent' && body.sending !== undefined) {
+      const u = outcome.updates as Record<string, unknown>;
+      const choices = parseSendChoices(body.sending, candidate);
+      if (!choices.ok) return NextResponse.json({ error: choices.error }, { status: 400 });
+      const school = db.getSchoolById(ctx.schoolId);
+      if (!school) return NextResponse.json({ error: 'School not found' }, { status: 404 });
+      const delivered = await deliverOffer({
+        school,
+        letter: (u.offer_letter as typeof candidate.offer_letter) ?? candidate.offer_letter,
+        token: u.offer_token as string,
+        choices: choices.choices,
+        actor: ctx.user,
+        origin: offerOrigin(req),
+      });
+      if (!delivered.ok) return NextResponse.json({ error: delivered.error }, { status: 400 });
+      u.offer_sends = [...(candidate.offer_sends ?? []), ...delivered.records];
+      letterNote += ` ${delivered.records.map(sendLine).join('. ')}.`;
+      if (delivered.records.some((r) => r.channel === 'app_email')) outcome.message = 'Offer letter emailed to the teacher and marked as sent.';
+      if (delivered.note) sendNote = ` ${delivered.note}`;
     }
 
     // A teacher marked joined starts the school's onboarding checklist straight away, when the school has one.
@@ -183,7 +231,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     return NextResponse.json({
       success: true,
-      message: outcome.message,
+      message: `${outcome.message}${sendNote}`,
       candidate: db.getCandidateById(ctx.schoolId, id) || updated,
       candidate_notified: candidateNotified,
       ...(nextUp !== undefined ? { next_round: nextUp, next_round_told: toldNext } : {}),

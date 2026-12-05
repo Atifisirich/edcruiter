@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildSentLetter, fillTemplate, joiningDateProblem, letterDetails, parseTemplates, STANDARD_LETTER, tagsIn } from './offerTemplates';
+import { buildSentLetter, fillTemplate, fillTemplateParts, isRealEmail, joiningDateProblem, letterDetails, parseTemplates, sampleDetails, STANDARD_LETTER, standardLetterText, tagsIn } from './offerTemplates';
 import type { Candidate, School } from './types';
 
 const today = new Date(2026, 10, 26); // 26 Nov 2026
@@ -67,5 +67,40 @@ describe('a copy of a letter sent earlier', () => {
     const r = buildSentLetter({ monthly: 35000, joining_iso: '2026-10-01', campus: 'Main campus' }, candidate, school, 'HR', sentAt);
     expect(r.ok && r.letter.details.issue_date).toBe('10 September 2026');
     expect(r.ok && r.letter.sent_at).toBe(sentAt.toISOString());
+  });
+});
+
+describe('the preview', () => {
+  const d = letterDetails(candidate, school, { monthly: 35000, joining_iso: '2026-12-01', campus: 'Main campus' }, '2026-11-26');
+  it('fills tags with real values and marks what is missing, never a tag in braces', () => {
+    const parts = fillTemplateParts('Dear {candidate_name},\n\nJoin on {joining_date} at {campus}. {foo}', { ...d, branch_name: '' });
+    expect(parts).toEqual([
+      { text: 'Dear Asha Reddy,\n\nJoin on 1 December 2026 at ' },
+      { missing: 'campus', label: 'Campus' },
+      { text: '. ' },
+      { unknown: 'foo' },
+    ]);
+    // The text that is sent is unchanged.
+    expect(fillTemplate('{campus}', { ...d, branch_name: '' }).text).toBe('[Campus missing]');
+  });
+  it('fills a template being written with a sample teacher at this school', () => {
+    const s = sampleDetails(school, '2026-11-26');
+    expect(s.school_name).toBe('Green Valley School');
+    expect(s.branch_name).toBe('Main campus');
+    expect(s.reporting_authority).toBe('Mrs Rao');
+    const parts = fillTemplateParts(school.offer_letter_templates![0].body, s);
+    expect(parts.every((p) => 'text' in p)).toBe(true);
+    expect(sampleDetails(null).school_name).toBe('Your school');
+  });
+  it('writes the standard letter out in plain words', () => {
+    const t = standardLetterText(d);
+    expect(t).toContain('Dear Asha Reddy,');
+    expect(t).toContain('₹35,000 a month (₹4,20,000 a year)');
+    expect(t).not.toMatch(/\{[a-z_]+\}/);
+  });
+  it('knows a placeholder email from a real one', () => {
+    expect(isRealEmail('a@x.in')).toBe(true);
+    expect(isRealEmail('lead_1@lead.local')).toBe(false);
+    expect(isRealEmail('')).toBe(false);
   });
 });
