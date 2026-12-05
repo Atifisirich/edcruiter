@@ -9,6 +9,10 @@ describe('own phone calls', () => {
     expect(vobizEnv({ ...full, VOBIZ_AUTH_TOKEN: '' })).toBeNull();
     expect(ownCallsOn(full)).toBe(false);
     expect(ownCallsOn({ ...full, CALL_ENGINE: 'vobiz' })).toBe(true);
+    // The owner's switch wins over the server setting, but never without the keys.
+    expect(ownCallsOn(full, 'vobiz')).toBe(true);
+    expect(ownCallsOn({ ...full, CALL_ENGINE: 'vobiz' }, 'sarvam')).toBe(false);
+    expect(ownCallsOn({ ...full, VOBIZ_AUTH_TOKEN: '' }, 'vobiz')).toBe(false);
   });
 
   it('signs each call link for that call alone', () => {

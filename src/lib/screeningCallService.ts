@@ -31,7 +31,8 @@ import type { Candidate, LeadList, School, ScreeningCall, ScreeningDecision } fr
 import { verdictForCall } from './leadLists';
 import { moveLead, setLead } from './leadActions';
 import { answersText } from './leadSheet';
-import { ownCallsOn, placeVobizCall, vobizEnv } from './phoneCall';
+import { placeVobizCall, vobizEnv } from './phoneCall';
+import { ownCallsNow } from './phoneServer';
 
 /** A call still ringing after this long is treated as lost, so the candidate can be called again. */
 const STUCK_AFTER_MS = 20 * 60_000;
@@ -168,7 +169,7 @@ async function placeCall(call: ScreeningCall, school: School, candidate: Candida
 
   db.updateScreeningCall(call.id, { status: 'calling', started_at: now.toISOString() });
   const env = sarvamEnv();
-  const vobiz = ownCallsOn() ? vobizEnv() : null;
+  const vobiz = ownCallsNow() ? vobizEnv() : null;
   const phone = toCallNumber(candidate.phone);
   if ((env || vobiz) && phone && call.mode === 'live') {
     try {

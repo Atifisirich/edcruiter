@@ -44,9 +44,13 @@ export function vobizEnv(e: Record<string, string | undefined> = process.env): V
   return env.authId && env.authToken && env.from && env.voiceUrl ? env : null;
 }
 
-/** True when screening calls should go through Vobiz and our own voice server. */
-export function ownCallsOn(e: Record<string, string | undefined> = process.env): boolean {
-  return e.CALL_ENGINE === 'vobiz' && !!vobizEnv(e);
+/**
+ * True when screening calls should go through Vobiz and our own voice server.
+ * The platform owner's switch in super admin (`chosen`) wins over the server's
+ * CALL_ENGINE setting. Never on without the Vobiz keys.
+ */
+export function ownCallsOn(e: Record<string, string | undefined> = process.env, chosen?: 'vobiz' | 'sarvam'): boolean {
+  return (chosen ?? (e.CALL_ENGINE === 'vobiz' ? 'vobiz' : 'sarvam')) === 'vobiz' && !!vobizEnv(e);
 }
 
 export function phoneToken(callId: string): string {

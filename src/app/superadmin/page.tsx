@@ -7,6 +7,7 @@ import { enterSupportMode } from '@/lib/supportMode';
 import { SEAT_TYPES, seatLimitsOf } from '@/lib/seats';
 import SupportInbox from '@/components/admin/SupportInbox';
 import CallBillingAdmin from '@/components/admin/callSpend/CallBillingAdmin';
+import CallEngineSwitch from '@/components/admin/CallEngineSwitch';
 import { School, SchoolBilling, AuditLogEntry, DeletionRequest } from '@/lib/types';
 import { workspaceBlockReason } from '@/lib/schoolStatus';
 
@@ -390,6 +391,7 @@ export default function SuperAdminPage() {
       </div>
 
       {/* Keyed so a newly added school appears in the billing list at once. */}
+      <CallEngineSwitch />
       <CallBillingAdmin key={schools.length} />
 
       <SupportInbox />

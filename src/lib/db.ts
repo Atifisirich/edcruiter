@@ -40,6 +40,8 @@ interface DatabaseSchema {
   callBills?: CallBill[];
   callTopups?: CallTopup[];
   platformBilling?: PlatformBilling;
+  /** Which system runs AI screening calls, as chosen by the platform owner. Absent: the server's CALL_ENGINE setting. */
+  callEngine?: { engine: 'vobiz' | 'sarvam'; by: string; at: string };
   onlineOrders?: OnlineOrder[];
   leadLists?: LeadList[];
   supportMessages?: SupportMessage[];
@@ -804,6 +806,16 @@ class DB {
 
   getPlatformBilling(): PlatformBilling | undefined {
     return this.data.platformBilling;
+  }
+
+  getCallEngine(): DatabaseSchema['callEngine'] {
+    return this.data.callEngine;
+  }
+
+  saveCallEngine(choice: NonNullable<DatabaseSchema['callEngine']>): NonNullable<DatabaseSchema['callEngine']> {
+    this.data.callEngine = choice;
+    this.save();
+    return choice;
   }
 
   savePlatformBilling(settings: PlatformBilling): PlatformBilling {
