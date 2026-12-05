@@ -17,6 +17,7 @@ import { reasonGroup, reasonGroups } from '@/lib/leadLists';
 import { TAG_PLACEHOLDERS } from '@/lib/leadMessage';
 import TemplateComposer from '@/components/admin/whatsapp/TemplateComposer';
 import type { WaTemplate } from '@/lib/whatsappTemplates';
+import { useCallingReport } from '@/components/admin/callingReport/SpendStrip';
 
 type Row = { id: string; name: string; phone: string; email: string; subject: string; status: LeadStatus; status_label: string; reason?: string; invited?: boolean; summary?: string; called_at?: string; added_at?: string; calls: number; answers?: { q: string; a: string }[] };
 type Report = { total: number; waiting: number; calling: number; good_fit: number; moved: number; invited: number; needs_look: number; set_aside: number; answered: number; called: number; reasons: { key: string; text: string; count: number; status: 'set_aside' | 'needs_look' }[]; spent_inr: number; minutes: number; progress: number };
@@ -77,6 +78,8 @@ export default function LeadListPage() {
   const [waOpen, setWaOpen] = useState(false);
   const [waTemplates, setWaTemplates] = useState<WaTemplate[] | null>(null);
   const [waError, setWaError] = useState<string | null>(null);
+  // What calling each person has cost, all time.
+  const { report: costs } = useCallingReport(schoolId, 'all', id);
   const [busy, setBusy] = useState('');
   const [adding, setAdding] = useState(false);
   const [upload, setUpload] = useState<{ added: number; skipped: { name: string; phone: string; why: string }[] } | null>(null);
@@ -249,7 +252,7 @@ export default function LeadListPage() {
             <Metric value={report.good_fit} label="Good fits" tone="text-emerald-600" hint={`${report.moved} in Candidates${report.invited ? ` · ${report.invited} sent the test` : ''}`} />
             <Metric value={report.needs_look} label="Need a look" tone="text-amber-600" hint="Waiting for you" />
             <Metric value={report.set_aside} label="Set aside" tone="text-slate-500" hint="Kept, with the reason" />
-            <Metric value={view.mode === 'demo' ? '₹0' : `₹${report.spent_inr.toLocaleString('en-IN')}`} label="Spent" tone="text-slate-900" hint={`${report.minutes} call minutes`} />
+            <Metric value={view.mode === 'demo' ? '₹0' : `₹${report.spent_inr.toLocaleString('en-IN')}`} label="Spent" tone="text-slate-900" hint={`${report.minutes} call minutes${view.mode !== 'demo' && report.good_fit ? ` · ₹${Math.round(report.spent_inr / report.good_fit).toLocaleString('en-IN')} per good fit` : ''}`} />
           </div>
 
           {report.reasons.length > 0 && (
@@ -348,7 +351,7 @@ export default function LeadListPage() {
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <Link href={`/admin/candidates/${r.id}?from=${encodeURIComponent(`/admin/leads/${id}?tab=${tab}`)}`} className="font-bold text-slate-900 hover:text-indigo-700">{r.name}</Link>
                         <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${PILL[r.status]}`}>{r.status === 'moved' ? (r.invited ? 'In Candidates · test sent' : 'In Candidates') : r.status === 'good_fit' ? 'Good fit · not in Candidates yet' : r.status_label}</span>
-                        <span className="text-xs text-slate-500">{[r.phone, r.subject, r.added_at && `Added ${formatDay(r.added_at)}`].filter(Boolean).join(' · ')}</span>
+                        <span className="text-xs text-slate-500">{[r.phone, r.subject, r.added_at && `Added ${formatDay(r.added_at)}`, costs?.per_person?.[r.id] && `${costs.per_person[r.id].calls} ${costs.per_person[r.id].calls === 1 ? 'call' : 'calls'} · ₹${costs.per_person[r.id].spent_inr.toLocaleString('en-IN')}`].filter(Boolean).join(' · ')}</span>
                         {r.status === 'moved' && <RegistrationBadges person={registrations?.people?.[r.id]} />}
                       </div>
                       {r.reason && <p className="text-sm text-slate-700 mt-0.5">{r.reason}</p>}

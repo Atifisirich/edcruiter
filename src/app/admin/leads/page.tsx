@@ -2,11 +2,13 @@
 
 import React, { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { PhoneCall, Upload } from 'lucide-react';
+import Link from 'next/link';
+import { BarChart3, PhoneCall, Upload } from 'lucide-react';
 import { useAdmin } from '@/components/admin/adminContext';
 import { EmptyState, PageHeader, buttonClass } from '@/components/admin/ui';
 import LeadUploadDialog from '@/components/admin/leads/LeadUploadDialog';
 import LeadOverview, { type LeadListRow } from '@/components/admin/leads/LeadOverview';
+import SpendStrip, { useCallingReport } from '@/components/admin/callingReport/SpendStrip';
 
 /** Lead screening: bulk uploads the AI calls and filters, kept apart from Candidates. */
 export default function LeadListsPage() {
@@ -14,6 +16,8 @@ export default function LeadListsPage() {
   const router = useRouter();
   const [lists, setLists] = useState<LeadListRow[] | null>(null);
   const [uploading, setUploading] = useState(false);
+  // What each upload has cost so far, for its line.
+  const { report: allTime } = useCallingReport(schoolId, 'all');
 
   const load = useCallback(async () => {
     const r = await fetch(`/api/lead-lists?school_id=${encodeURIComponent(schoolId)}`);
@@ -27,8 +31,15 @@ export default function LeadListsPage() {
       <PageHeader
         title="Lead screening"
         description="Upload a list of leads, say who you are looking for, and the AI calls everyone. Good fits move into Candidates on their own; the rest are set aside with the reason."
-        actions={<button type="button" onClick={() => setUploading(true)} className={buttonClass('primary')}><Upload className="w-4 h-4" /> Upload leads</button>}
+        actions={(
+          <>
+            <Link href="/admin/leads/report" className={buttonClass('secondary')}><BarChart3 className="w-4 h-4" /> Calling report</Link>
+            <button type="button" onClick={() => setUploading(true)} className={buttonClass('primary')}><Upload className="w-4 h-4" /> Upload leads</button>
+          </>
+        )}
       />
+
+      {lists && lists.length > 0 && <SpendStrip schoolId={schoolId} />}
 
       {lists === null ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">{[0, 1].map((i) => <div key={i} className="h-40 rounded-3xl bg-slate-100 animate-pulse" />)}</div>
@@ -42,7 +53,7 @@ export default function LeadListsPage() {
           />
         </div>
       ) : (
-        <LeadOverview lists={lists} />
+        <LeadOverview lists={lists} spend={allTime ? Object.fromEntries(allTime.sources.map((x) => [x.id, { spent: x.spent_inr, perGoodFit: x.per_good_fit_inr }])) : undefined} />
       )}
 
       {uploading && (

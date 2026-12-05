@@ -27,7 +27,8 @@ const time = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { hour: 
  * upload as a line under the day it was added, so it is clear what was done
  * when, and which lists still need doing.
  */
-export default function LeadOverview({ lists }: { lists: LeadListRow[] }) {
+/** spend: what each upload has cost so far, by list id. */
+export default function LeadOverview({ lists, spend }: { lists: LeadListRow[]; spend?: Record<string, { spent: number; perGoodFit: number | null }> }) {
   const [filter, setFilter] = useState<Filter>('all');
   const sum = (key: 'total' | 'good_fit' | 'needs_look' | 'set_aside' | 'waiting' | 'called' | 'answered' | 'calls_made') => lists.reduce((n, l) => n + l[key], 0);
   const totals = [
@@ -89,7 +90,12 @@ export default function LeadOverview({ lists }: { lists: LeadListRow[] }) {
                     </p>
                     <p className="text-xs text-slate-500 truncate">{time(l.created_at)} by {l.created_by} · {l.good_fit_text || 'screening not set up yet'}</p>
                     <div className="mt-1.5 h-1 rounded-full bg-slate-100 overflow-hidden"><div className="h-full bg-indigo-500" style={{ width: `${l.progress}%` }} /></div>
-                    <p className="mt-1 text-[11px] text-slate-500">{l.note || `${l.progress}% screened`}</p>
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      {l.note || `${l.progress}% screened`}
+                      {spend?.[l.id] && spend[l.id].spent > 0 && (
+                        <span className="ml-1.5 font-semibold text-slate-700">· Spent ₹{spend[l.id].spent.toLocaleString('en-IN')}{spend[l.id].perGoodFit !== null ? ` · ₹${spend[l.id].perGoodFit!.toLocaleString('en-IN')} per good fit` : ''}</span>
+                      )}
+                    </p>
                   </div>
                   <dl className="grid grid-cols-5 gap-2 text-center">
                     {[

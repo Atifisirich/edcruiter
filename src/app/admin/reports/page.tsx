@@ -11,6 +11,7 @@ import type { ManagementReport, ReportRange } from '@/lib/managementReport';
 import type { PotState } from '@/lib/payGuide';
 import Link from 'next/link';
 import BranchOpeningsCard from '@/components/admin/BranchOpeningsCard';
+import { inr as inrOrDash, useCallingReport } from '@/components/admin/callingReport/SpendStrip';
 import type { PublicVacancy } from '@/lib/types';
 
 const RANGES: { key: ReportRange; label: string }[] = [
@@ -43,6 +44,7 @@ export default function ReportsPage() {
   const [jobs, setJobs] = useState<PublicVacancy[]>([]);
   const [jobsLoaded, setJobsLoaded] = useState(false);
   const [range, setRange] = useState<ReportRange>('30');
+  const { report: calling } = useCallingReport(schoolId, range);
   const [report, setReport] = useState<ManagementReport | null>(null);
   const [pay, setPay] = useState<{ id: string; name: string; pot: PotState | null; approved: number; waiting: number; average_monthly: number | null }[]>([]);
   const [error, setError] = useState('');
@@ -260,7 +262,16 @@ export default function ReportsPage() {
                   <div><dt className="text-slate-500">Answered</dt><dd className="font-bold tabular-nums">{r.outreach.answered}</dd></div>
                   <div><dt className="text-slate-500">Interested</dt><dd className="font-bold tabular-nums">{r.outreach.interested}</dd></div>
                   <div><dt className="text-slate-500">Not reached</dt><dd className="font-bold tabular-nums">{r.outreach.no_answer}</dd></div>
+                  {calling && calling.calls > 0 && (
+                    <>
+                      <div><dt className="text-slate-500">Spent</dt><dd className="font-bold tabular-nums">{inrOrDash(calling.spent_inr)}</dd></div>
+                      <div><dt className="text-slate-500">Good fits</dt><dd className="font-bold tabular-nums">{calling.funnel[2].people}</dd></div>
+                      <div><dt className="text-slate-500">₹ per good fit</dt><dd className="font-bold tabular-nums">{inrOrDash(calling.per_good_fit_inr)}</dd></div>
+                      <div><dt className="text-slate-500">₹ per teacher hired</dt><dd className="font-bold tabular-nums">{inrOrDash(calling.per_hire_inr)}</dd></div>
+                    </>
+                  )}
                 </dl>
+                <Link href="/admin/leads/report" className="mt-2 inline-flex text-sm font-semibold text-indigo-600 hover:text-indigo-800 print:hidden">See the AI calling report</Link>
               </div>
             </Card>
 

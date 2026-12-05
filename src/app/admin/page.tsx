@@ -15,6 +15,7 @@ import { postedLabel, salaryLabel, urgentOpenings } from '@/lib/vacancy';
 import type { PublicVacancy } from '@/lib/types';
 import NotRespondingSummary from '@/components/admin/NotRespondingSummary';
 import OnboardingSummary from '@/components/admin/OnboardingSummary';
+import SpendStrip from '@/components/admin/callingReport/SpendStrip';
 import { canEdit } from '@/lib/permissions';
 
 type OutcomeRange = 'today' | 'till_date' | 'last_month' | 'last_year';
@@ -255,6 +256,8 @@ export default function HiringOverview() {
           <OnboardingSummary />
         </div>
       )}
+
+      {canEdit(user?.role) && <SpendStrip schoolId={schoolId} hideWhenEmpty />}
 
       {user?.role === 'SCHOOL_ADMIN' && (
         <Link href="/admin/reports" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 px-5 py-4 hover:bg-emerald-100/70 transition-colors">
