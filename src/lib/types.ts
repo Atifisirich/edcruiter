@@ -698,8 +698,16 @@ export interface ScreeningCall {
   /** live: a real phone call through Sarvam. demo: no call was made; a sample conversation for showing the feature. */
   mode: 'live' | 'demo';
   status: ScreeningCallStatus;
-  /** Sarvam's id for the call attempt (live calls). */
+  /** Sarvam's id for the call attempt (live calls), or Vobiz's call id when `engine` is vobiz. */
   attempt_id?: string;
+  /** Who ran the conversation: Sarvam's hosted agent (absent) or our own pipeline over Vobiz. */
+  engine?: 'sarvam' | 'vobiz';
+  /** Own pipeline: when the candidate picked up. */
+  connected_at?: string;
+  /** Own pipeline: the call's instructions as filled in when it was placed, read by the voice server. */
+  phone_vars?: Record<string, string>;
+  /** Own pipeline: what the call used, measured by the voice server. */
+  usage?: { stt_sec: number; tts_chars: number; llm_in: number; llm_out: number; llm_cached: number; stream_sec: number };
   /** The school's questions as they were when the call was placed. */
   questions: string[];
   requested_by: string;

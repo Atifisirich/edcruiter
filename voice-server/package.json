@@ -1,0 +1,16 @@
+{
+  "name": "edcruiter-voice",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Phone voice server: Vobiz audio streams to Sarvam speech, chat and voice.",
+  "scripts": {
+    "build": "esbuild src/server.ts --bundle --platform=node --target=node22 --format=cjs --external:ws --outfile=dist/server.js",
+    "start": "node dist/server.js"
+  },
+  "dependencies": {
+    "ws": "^8.23.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

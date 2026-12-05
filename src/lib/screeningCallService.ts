@@ -31,6 +31,7 @@ import type { Candidate, LeadList, School, ScreeningCall, ScreeningDecision } fr
 import { verdictForCall } from './leadLists';
 import { moveLead, setLead } from './leadActions';
 import { answersText } from './leadSheet';
+import { ownCallsOn, placeVobizCall, vobizEnv } from './phoneCall';
 
 /** A call still ringing after this long is treated as lost, so the candidate can be called again. */
 const STUCK_AFTER_MS = 20 * 60_000;
@@ -167,10 +168,17 @@ async function placeCall(call: ScreeningCall, school: School, candidate: Candida
 
   db.updateScreeningCall(call.id, { status: 'calling', started_at: now.toISOString() });
   const env = sarvamEnv();
+  const vobiz = ownCallsOn() ? vobizEnv() : null;
   const phone = toCallNumber(candidate.phone);
-  if (env && phone && call.mode === 'live') {
+  if ((env || vobiz) && phone && call.mode === 'live') {
     try {
-      const attemptId = await placeSarvamCall(env, { callId: call.id, phone, variables: callVariables(candidate, school, call.questions, call.language, settings.script, candidate.lead && candidate.lead.status !== 'moved' ? answersText(candidate.lead.answers) : ''), appUrl });
+      const variables = callVariables(candidate, school, call.questions, call.language, settings.script, candidate.lead && candidate.lead.status !== 'moved' ? answersText(candidate.lead.answers) : '');
+      if (vobiz) {
+        db.updateScreeningCall(call.id, { engine: 'vobiz', phone_vars: variables });
+        const id = await placeVobizCall(vobiz, { callId: call.id, phone, appUrl, maxMinutes: Number(variables.max_minutes) || 5 });
+        return { ok: true, call: db.updateScreeningCall(call.id, { attempt_id: id }) ?? call };
+      }
+      const attemptId = await placeSarvamCall(env!, { callId: call.id, phone, variables, appUrl });
       return { ok: true, call: db.updateScreeningCall(call.id, { attempt_id: attemptId }) ?? call };
     } catch (err) {
       const reason = err instanceof Error ? err.message : 'The call could not be placed.';
@@ -267,7 +275,8 @@ export async function finishLiveCall(call: ScreeningCall, payload: Record<string
     ended_at: new Date().toISOString(),
     failure_reason: typeof payload.failure_reason === 'string' ? payload.failure_reason.slice(0, 300) : undefined,
     price_inr: answered ? callChargeInr(school, duration) : 0,
-    cost_inr: answered ? callCostInr(duration) : 0,
+    // Our own pipeline measures what it used; Sarvam's agent is a flat rate per started minute.
+    cost_inr: answered ? (typeof payload.cost_inr === 'number' ? payload.cost_inr : callCostInr(duration)) : 0,
   });
   // Written to the billing ledger at once.
   db.syncCallCharges(call.school_id);
