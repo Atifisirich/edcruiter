@@ -13,7 +13,7 @@
 
 import http from 'node:http';
 import { WebSocketServer, type WebSocket } from 'ws';
-import { chunkPcm, durationMs, pcmToBytes, type Pcm } from '../../src/lib/voice/audio';
+import { chunkPcm, durationMs, pcmToBytes, rms, type Pcm } from '../../src/lib/voice/audio';
 import type { ChatMessage, TokenUsage } from '../../src/lib/voice/providers';
 import { SarvamChat, SarvamStt, SarvamTts } from '../../src/lib/voice/sarvam';
 import { TurnDetector } from '../../src/lib/voice/vad';
@@ -68,12 +68,31 @@ function takeSentences(buffer: string, final: boolean): { sentences: string[]; r
 }
 const tidy = (l: string[]) => l.map((s) => s.replace(/[*_#`[\]]/g, '').trim()).filter(Boolean);
 
-/** Vobiz sends 16-bit samples big-endian. */
-function samplesFromWire(b64: string): Pcm {
+/** Vobiz documents 16-bit samples as big-endian; `bigEndian` is checked on the live audio rather than trusted. */
+function samplesFromWire(b64: string, bigEndian: boolean): Pcm {
   const bytes = Buffer.from(b64, 'base64');
   const out = new Int16Array(bytes.length >> 1);
-  for (let i = 0; i < out.length; i++) out[i] = bytes.readInt16BE(i * 2);
+  for (let i = 0; i < out.length; i++) out[i] = bigEndian ? bytes.readInt16BE(i * 2) : bytes.readInt16LE(i * 2);
   return out;
+}
+
+/**
+ * Which byte order the call audio really uses. Read the wrong way round, quiet
+ * audio turns into loud noise, so the reading with the lower average level is
+ * the right one.
+ */
+class ByteOrder {
+  private be = 0;
+  private le = 0;
+  private frames = 0;
+  decided: boolean | null = null;
+  look(b64: string): void {
+    if (this.decided !== null) return;
+    const bytes = Buffer.from(b64, 'base64');
+    for (let i = 0; i + 1 < bytes.length; i += 2) { this.be += Math.abs(bytes.readInt16BE(i)); this.le += Math.abs(bytes.readInt16LE(i)); }
+    if (++this.frames >= 25) this.decided = this.be <= this.le;
+  }
+  get bigEndian(): boolean { return this.decided ?? this.be <= this.le; }
 }
 
 // --- One call -------------------------------------------------------------------
@@ -87,6 +106,7 @@ function runCall(ws: WebSocket, callId: string, token: string) {
   const history: { role: 'agent' | 'user'; text: string }[] = [];
   const usage = { stt_sec: 0, tts_chars: 0, llm_in: 0, llm_out: 0, llm_cached: 0, stream_sec: 0 };
   let vad: TurnDetector | null = null;
+  const order = new ByteOrder();
   let turn: AbortController | null = null;
   let speakingUntil = 0;
   let checkpoint = 0;
@@ -94,6 +114,7 @@ function runCall(ws: WebSocket, callId: string, token: string) {
   let closed = false;
   let lastHeardAt = Date.now();
   let nudged = false;
+  let lastSorryAt = 0;
   const q = `call=${encodeURIComponent(callId)}&token=${encodeURIComponent(token)}`;
 
   const send = (o: unknown) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(o)); };
@@ -211,7 +232,18 @@ function runCall(ws: WebSocket, callId: string, token: string) {
     } catch (e) {
       log(callId, 'speech-to-text failed:', e instanceof Error ? e.message : e);
     }
-    if (!text) { if (!turn) void reply('(The caller spoke, but nothing could be heard clearly. Ask them politely to say that again.)'); return; }
+    log(callId, `utterance ${(pcm.length / rate).toFixed(1)}s level ${Math.round(rms(pcm))} noise ${Math.round(vad?.noise ?? 0)} -> "${text}"`);
+    if (!text) {
+      // Nothing clear: a short "sorry, again?" without asking the AI, at most once every 8 seconds.
+      if (!turn && !botSpeaking() && Date.now() - lastSorryAt > 8_000) {
+        lastSorryAt = Date.now();
+        const lang = session.language;
+        const line = SORRY[lang] || SORRY.English;
+        tts.synthesize(line, { language: LANG_CODE[lang] || 'en-IN', speaker: voice(lang), rate })
+          .then((a) => { usage.tts_chars += line.length; play(a); }).catch(() => undefined);
+      }
+      return;
+    }
     log(callId, 'heard:', text);
     // If they spoke again before the AI answered, both parts are one message.
     const last = history[history.length - 1];
@@ -235,7 +267,7 @@ function runCall(ws: WebSocket, callId: string, token: string) {
       streamId = msg.start?.streamId || '';
       rate = Number(msg.start?.mediaFormat?.sampleRate) || 16_000;
       contentType = msg.start?.mediaFormat?.encoding || 'audio/x-l16';
-      vad = new TurnDetector({ rate });
+      vad = new TurnDetector({ rate, minSpeechMs: 400 });
       log(callId, 'stream started', rate, contentType);
       if (session) return; // a reconnect: carry on where we were
       const res = await app(`/api/phone/session?${q}`).catch(() => null);
@@ -245,7 +277,10 @@ function runCall(ws: WebSocket, callId: string, token: string) {
       return;
     }
     if (msg.event === 'media' && msg.media?.payload && vad) {
-      const frame = samplesFromWire(msg.media.payload);
+      const was = order.decided;
+      order.look(msg.media.payload);
+      if (was === null && order.decided !== null) log(callId, 'audio byte order:', order.decided ? 'big-endian' : 'little-endian');
+      const frame = samplesFromWire(msg.media.payload, order.bigEndian);
       // While the AI talks, a caller needs a slightly longer run of speech to interrupt it.
       vad.startMsOverride = botSpeaking() ? 250 : null;
       for (const ev of vad.push(frame)) {
