@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { PageHeader, Badge } from '@/components/admin/ui';
 import { Archive, BookOpen, CheckCircle2, Loader2, Pencil, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import { SLOKA_SCHOOL_ID } from '@/lib/defaultData';
@@ -12,8 +12,10 @@ import QuestionBankPanel, { type BankFocus } from '@/components/admin/QuestionBa
 import { ENOUGH_FOR_A_DRAW, type SubjectSummary } from '@/lib/bankCatalog';
 import { gradesFromSegment } from '@/lib/grades';
 import { normalizeSubject } from '@/lib/subjectMatch';
+import { segmentTier } from '@/lib/questionBank';
 import { usesOwnQuestions } from '@/lib/ownTest';
 import TestEditor from '@/components/admin/TestEditor';
+import SubjectsPanel from '@/components/admin/SubjectsPanel';
 
 const SEGMENTS = [
   'Pre-primary (Ages 3–6)',
@@ -26,7 +28,7 @@ const OTHER = 'Other (type the subject)';
 
 export default function AssessmentLibraryPage() {
   // HR writes new tests; putting one in use, archiving or deleting it is the admin's.
-  const { user, school, toast } = useAdmin();
+  const { user, school, toast, refresh } = useAdmin();
   const admin = isAdmin(user?.role);
   const hiring = canEdit(user?.role);
   // Every vacancy subject plus the school's own, so a test can be written for
@@ -47,6 +49,24 @@ export default function AssessmentLibraryPage() {
   // What Edcruiter's bank covers, so each test can say plainly where its candidates' questions come from.
   const [bank, setBank] = useState<SubjectSummary[] | null>(null);
   const [bankFocus, setBankFocus] = useState<BankFocus | undefined>(undefined);
+  // Arriving from "No test for Biology (Middle school)": the subject and grade level are already filled in.
+  const queryApplied = useRef(false);
+  useEffect(() => {
+    if (queryApplied.current || !school) return;
+    queryApplied.current = true;
+    const q = new URLSearchParams(window.location.search);
+    const wantedSubject = q.get('subject');
+    const wantedSegment = q.get('segment');
+    if (wantedSubject) {
+      const known = subjects.find((s) => normalizeSubject(s) === normalizeSubject(wantedSubject));
+      if (known) setSubject(known);
+      else { setSubject(OTHER); setCustomSubject(wantedSubject); }
+    }
+    if (wantedSegment) {
+      const match = SEGMENTS.find((s) => segmentTier(s) === segmentTier(wantedSegment));
+      if (match) setSegment(match);
+    }
+  }, [school, subjects]);
 
   const schoolId =
     (typeof window !== 'undefined' && localStorage.getItem('edcruiter_school_id')) || SLOKA_SCHOOL_ID;
@@ -200,6 +220,8 @@ export default function AssessmentLibraryPage() {
             onCopied={load}
           />
         )}
+
+        {view === 'tests' && hiring && <SubjectsPanel key={packs.length} schoolId={schoolId} onChanged={() => void refresh()} />}
 
         {view === 'tests' && <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <section className="lg:col-span-4 bg-white border border-slate-200 rounded-3xl p-5 shadow-sm space-y-4">

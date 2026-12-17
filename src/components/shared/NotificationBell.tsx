@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Bell } from 'lucide-react';
 import type { AppNotification } from '@/lib/types';
+import MeetingReminder from './MeetingReminder';
 
 function ago(iso: string): string {
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
@@ -60,6 +61,7 @@ export default function NotificationBell({ schoolId }: { schoolId: string }) {
 
   return (
     <div className="relative" ref={ref}>
+      <MeetingReminder schoolId={schoolId} />
       <button
         type="button"
         aria-label={unread ? `Notices, ${unread} unread` : 'Notices'}

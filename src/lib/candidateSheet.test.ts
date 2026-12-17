@@ -40,7 +40,7 @@ describe('candidate sheets as schools send them (Meridian: name, number, post)',
 
   it('lets HR change a column', () => {
     const sheet = readCandidateSheet(PEOPLE);
-    expect(candidatesFrom(sheet, { name: 0, phone: 1 })[0].subject).toBe('General');
+    expect(candidatesFrom(sheet, { name: 0, phone: 1 })[0].subject).toBe('');
   });
 
   it('still reads the template, salaries included', () => {

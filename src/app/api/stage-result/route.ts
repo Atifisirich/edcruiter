@@ -11,6 +11,7 @@ import { isScoredStage } from '@/lib/scoredStages';
 import { authErrorResponse, requireCandidate, assertSchoolActive } from '@/lib/auth';
 import { checkRateLimit } from '@/lib/rateLimit';
 import { findActivePack } from '@/lib/ensurePack';
+import { schoolSubject } from '@/lib/subjectAssign';
 import { maybeGenerateTeachingProfile } from '@/lib/profileGenerator';
 import { testFor } from '@/lib/candidateTest';
 import { resolveTest } from '@/lib/testBank';
@@ -105,6 +106,10 @@ export async function POST(req: NextRequest) {
           ?? (!next.qualification ? 'Please choose your highest qualification.' : null)
           ?? (!next.experience_band ? 'Please choose your teaching experience.' : null);
         if (missing) return NextResponse.json({ error: missing }, { status: 400 });
+        // "General" and "All subjects" are not subjects: the teacher chooses the one they teach, and it is saved in the school's spelling.
+        const chosen = schoolSubject(school_id, next.applied_subject);
+        if (!chosen) return NextResponse.json({ error: 'Please choose the subject you teach.' }, { status: 400 });
+        safe.applied_subject = chosen;
       }
       db.updateCandidate(school_id, candidate_id, safe);
     }

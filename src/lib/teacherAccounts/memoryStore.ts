@@ -125,6 +125,10 @@ export function memoryTeacherStore(file?: string): TeacherStore {
       return structuredClone(teacher);
     },
 
+    async teacherCreatedDates() {
+      return load().teachers.map((t) => t.created_at);
+    },
+
     async getTeacherById(id) {
       return copy(load().teachers.find((t) => t.id === id));
     },

@@ -34,6 +34,7 @@ export default function LeadListsPage() {
         actions={(
           <>
             <Link href="/admin/leads/report" className={buttonClass('secondary')}><BarChart3 className="w-4 h-4" /> Calling report</Link>
+            <Link href="/admin/lead-sources" className={buttonClass('secondary')}>Lead sources</Link>
             <button type="button" onClick={() => setUploading(true)} className={buttonClass('primary')}><Upload className="w-4 h-4" /> Upload leads</button>
           </>
         )}

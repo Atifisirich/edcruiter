@@ -4,6 +4,7 @@ import { auditAsStaff, authErrorResponse, requireSchoolAccess } from '@/lib/auth
 import { accessOf, actsAsManagement } from '@/lib/permissions';
 import { potOf, parsePayGuide } from '@/lib/payGuide';
 import { roleDefFor } from '@/lib/roles';
+import { cleanBands } from '@/lib/payGuideBands';
 
 function schoolIdParam(req: NextRequest) {
   return new URL(req.url).searchParams.get('school_id');
@@ -32,6 +33,7 @@ export async function GET(req: NextRequest) {
     const pending = candidates.filter((c) => c.final_offer?.status === 'pending_approval').map((c) => ({ id: c.id, name: c.name, offer: c.final_offer }));
     return NextResponse.json({
       guide,
+      pay_bands: school?.pay_bands ?? null,
       pots: Object.fromEntries(guide.roles.map((r) => [r.id, potOf(r, candidates)])),
       pending,
       subjects: school?.subjects ?? [],
@@ -56,7 +58,10 @@ export async function PUT(req: NextRequest) {
       deciderIds: deciders(ctx.schoolId).map((p) => p.id),
     });
     if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
-    const updated = db.updateSchool(ctx.schoolId, { pay_guide: parsed.guide });
+    // The experience bands the table is built from. Optional: a save without them leaves the saved bands alone.
+    const bands = body?.pay_bands === undefined ? undefined : cleanBands(body.pay_bands);
+    if (body?.pay_bands !== undefined && !bands) return NextResponse.json({ error: 'The experience bands are not valid. Each band needs a start and a later end, with no overlaps.' }, { status: 400 });
+    const updated = db.updateSchool(ctx.schoolId, bands ? { pay_guide: parsed.guide, pay_bands: bands } : { pay_guide: parsed.guide });
     if (!updated) return NextResponse.json({ error: 'School not found.' }, { status: 404 });
     auditAsStaff(ctx, ctx.schoolId, {
       action: 'PAY_GUIDE_UPDATED',

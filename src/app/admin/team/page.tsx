@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { PageHeader } from '@/components/admin/ui';
+import AutoAssignCard from '@/components/admin/AutoAssignCard';
 import { AlertCircle, CheckCircle2, Loader2, MailWarning, Send, Trash2, UserPlus } from 'lucide-react';
 import { ROLE_HELP } from '@/lib/team';
 import type { RoleDef } from '@/lib/types';
@@ -246,6 +247,8 @@ export default function TeamPage() {
                 </p>
               </section>
             )}
+
+            <AutoAssignCard />
 
             <form onSubmit={add} className="bg-white border border-slate-200 rounded-3xl p-4 sm:p-6 shadow-sm space-y-4">
               <div className="flex items-center gap-2 text-indigo-700 font-bold text-sm">

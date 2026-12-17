@@ -96,7 +96,7 @@ function ChatsInner() {
   const [newChat, setNewChat] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const bottom = useRef<HTMLDivElement>(null);
-  const readOnly = user?.role === 'FINAL_DECISION_MAKER';
+  const readOnly = user?.role === 'FINAL_DECISION_MAKER' || user?.role === 'INSTITUTE_HEAD';
 
   const contactParam = params.get('contact');
   const candidateParam = params.get('candidate');

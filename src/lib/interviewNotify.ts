@@ -18,6 +18,7 @@ import { signInLinkFor } from './assessmentInvite';
 import { appOrigin } from './googleOAuth';
 import { accessOf } from './permissions';
 import { reviewsRound } from './reviewRounds';
+import { dueForReminder, peopleToRemind } from './interviewReminder';
 import { sendFreeformMessage, sendTemplateMessage } from './whatsappClient';
 import { createCandidateMagicLinkToken } from './session';
 import type { Candidate, ReviewRound, School, ScheduledInterview, User } from './types';
@@ -251,4 +252,34 @@ export async function notifyAiInterviewInvite(input: { school: School; candidate
     email = await mail({ email: candidate.email, name: candidate.name }, `${school.name} has invited you to a spoken interview`, lines, html, school, school.primary_contact?.email);
   }
   return { whatsapp, email };
+}
+
+/**
+ * Creates the 5-minute reminder notice, once per interview, for the interviewer
+ * and the HR who booked it, and marks the interview reminded. Safe to call
+ * often: from the once-a-minute scheduler and from the notices endpoint.
+ * Returns how many notices were made.
+ */
+export function sendInterviewReminders(now = new Date()): number {
+  let made = 0;
+  for (const i of dueForReminder(db.getAllScheduledInterviews(), now)) {
+    // Mark first so two overlapping sweeps do not both notify.
+    db.updateScheduledInterview(i.id, { reminded_at: now.toISOString() });
+    const candidate = db.getCandidateById(i.school_id, i.candidate_id);
+    const name = candidate?.name ?? 'the candidate';
+    for (const userId of peopleToRemind(i)) {
+      db.addNotification({
+        id: `ntf_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+        school_id: i.school_id,
+        user_id: userId,
+        kind: 'interview_reminder',
+        title: `Interview with ${name} starts in 5 minutes`,
+        body: `${formatWhen(i.scheduled_at)}. Meeting link: ${i.meeting_link}`,
+        href: i.meeting_link || '/admin/interviews',
+        created_at: now.toISOString(),
+      });
+      made++;
+    }
+  }
+  return made;
 }

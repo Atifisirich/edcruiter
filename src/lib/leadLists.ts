@@ -36,7 +36,7 @@ export function leadState(listId: string, status: LeadStatus, reason?: { text: s
 }
 
 /** A short, stable tag for a must-have, so the report can count "set aside because: no B.Ed (42)". */
-function keyOf(text: string): string {
+export function keyOf(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().slice(0, 60) || 'other';
 }
 
@@ -75,6 +75,8 @@ export function verdictForCall(
   const missedMust = (call.checks ?? []).find((c) => c.importance !== 'prefer' && c.result === 'not_met');
   const unclearMust = (call.checks ?? []).find((c) => c.importance !== 'prefer' && c.result === 'unclear');
   const missedPref = (call.checks ?? []).find((c) => c.importance === 'prefer' && c.result === 'not_met');
+  // outcomeOf ignores a preference the AI could not confirm, but HR should still see it as the reason.
+  const unclearPref = (call.checks ?? []).find((c) => c.importance === 'prefer' && c.result === 'unclear');
   if (outcome === 'proceed') return { kind: 'good_fit' };
   if (outcome === 'not_suitable') {
     if (missedMust) return { kind: 'set_aside', reason: { text: `Not met: ${missedMust.requirement}`, key: keyOf(missedMust.requirement) } };
@@ -82,6 +84,7 @@ export function verdictForCall(
   }
   if (unclearMust) return { kind: 'needs_look', reason: { text: `Could not confirm: ${unclearMust.requirement}`, key: keyOf(unclearMust.requirement) } };
   if (missedPref) return { kind: 'needs_look', reason: { text: `Preference not met: ${missedPref.requirement}`, key: keyOf(missedPref.requirement) } };
+  if (unclearPref) return { kind: 'needs_look', reason: { text: `Preference not confirmed: ${unclearPref.requirement}`, key: keyOf(unclearPref.requirement) } };
   return { kind: 'needs_look', reason: { text: 'The AI was not sure', key: 'unsure' } };
 }
 
@@ -215,6 +218,36 @@ export function reasonGroup(reason: string | undefined): string {
   if (/^Moved to Good fits by /i.test(r)) return 'Moved here by HR';
   if (/^The AI was not sure/i.test(r)) return 'AI was not sure';
   return r;
+}
+
+/** A plain-language heading and one-line explanation for a reason group. */
+export function reasonHeading(group: string): { title: string; help: string } {
+  let m: RegExpMatchArray | null;
+  if ((m = group.match(/^Could not confirm: (.+)$/i))) return { title: `Could not confirm: ${m[1]}`, help: 'This is a must-have, and the AI could not hear a clear answer on it.' };
+  if ((m = group.match(/^Preference not confirmed: (.+)$/i))) return { title: `Preference not confirmed: ${m[1]}`, help: 'This is a nice-to-have, and the AI could not hear a clear answer on it.' };
+  if ((m = group.match(/^Preference not met: (.+)$/i))) return { title: `Preference not met: ${m[1]}`, help: 'Not a must-have, but they said no to something you preferred.' };
+  if ((m = group.match(/^Not met: (.+)$/i))) return { title: `Not met: ${m[1]}`, help: 'They said no to a must-have.' };
+  if (group === 'Asked for a call-back') return { title: 'Asked for a call-back: call-backs used up', help: 'They asked to be called later, but the call-backs allowed for them are already used.' };
+  if (group === 'AI was not sure') return { title: 'The AI was not sure', help: 'The call did not give a clear enough answer either way. Read the call summary and decide.' };
+  if (group === 'No answer') return { title: 'No answer', help: 'They did not pick up after the allowed tries.' };
+  if (group === 'Call did not go through') return { title: 'Call did not go through', help: 'The call could not be placed, so this person was not screened.' };
+  return { title: group, help: '' };
+}
+
+// --- Registration steps (people moved to Candidates) --------------------------------
+
+export type RegistrationStep = 'link' | 'registered' | 'started' | 'completed';
+const STAGE_RANK: Record<string, number> = { 'Link sent': 0, Registered: 1, 'Test started': 2, 'Test completed': 3, 'Interview booked': 3 };
+const STEP_RANK: Record<RegistrationStep, number> = { link: 0, registered: 1, started: 2, completed: 3 };
+
+/**
+ * Whether someone at this stage has reached a step. Cumulative, like the cards'
+ * counts: whoever finished the test also started it and registered.
+ */
+export function reachedStep(stage: string | undefined, step: RegistrationStep): boolean {
+  if (stage === undefined) return false;
+  const rank = STAGE_RANK[stage];
+  return rank !== undefined && rank >= STEP_RANK[step];
 }
 
 /** The groups among these people, largest first. */

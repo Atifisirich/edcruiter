@@ -3,10 +3,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
-  ArrowRight, Check, CheckCircle2, CircleDashed, CloudUpload, Clock, FileSpreadsheet, Flame, Hourglass, Plus, Rocket, UserCheck, UserPlus, Users,
+  ArrowRight, Check, CheckCircle2, CircleDashed, CloudUpload, Clock, FileSpreadsheet, Flame, Plus, Rocket, UserPlus, Users,
 } from 'lucide-react';
 import { useAdmin } from '@/components/admin/adminContext';
-import { Badge, Card, CardHeader, EmptyState, PageHeader, ProgressBar, StatCard, buttonClass, selectClass } from '@/components/admin/ui';
+import { Badge, Card, CardHeader, EmptyState, PageHeader, ProgressBar, buttonClass, selectClass } from '@/components/admin/ui';
 import CandidateTable from '@/components/admin/CandidateTable';
 import { buildChecklist, checklistProgress, type ChecklistItem } from '@/lib/onboardingChecklist';
 import { countByTab, candidateState } from '@/lib/candidateProgress';
@@ -17,6 +17,11 @@ import NotRespondingSummary from '@/components/admin/NotRespondingSummary';
 import OnboardingSummary from '@/components/admin/OnboardingSummary';
 import SpendStrip from '@/components/admin/callingReport/SpendStrip';
 import { canEdit } from '@/lib/permissions';
+import type { ReportRange } from '@/lib/managementReport';
+import { buildHiringDashboard } from '@/lib/hiringDashboard';
+import RangeTabs from '@/components/admin/reports/RangeTabs';
+import HeadlineCards from '@/components/admin/reports/HeadlineCards';
+import HiringInsights from '@/components/admin/reports/HiringInsights';
 
 type OutcomeRange = 'today' | 'till_date' | 'last_month' | 'last_year';
 
@@ -61,6 +66,7 @@ export default function HiringOverview() {
   const [setup, setSetup] = useState<SetupCounts | null>(null);
   const [outcomeRange, setOutcomeRange] = useState<OutcomeRange>('last_month');
   const [jobs, setJobs] = useState<PublicVacancy[]>([]);
+  const [range, setRange] = useState<ReportRange>('30');
 
   useEffect(() => {
     let cancelled = false;
@@ -139,6 +145,8 @@ export default function HiringOverview() {
           }).length,
     [candidates, now]
   );
+
+  const headline = useMemo(() => buildHiringDashboard({ candidates, jobs, range }).headline, [candidates, jobs, range]);
 
   const urgent = useMemo(() => urgentOpenings(jobs, candidates), [jobs, candidates]);
 
@@ -243,12 +251,12 @@ export default function HiringOverview() {
         </Card>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard label="Candidates" value={loading ? '–' : candidates.length} hint="In your workspace" Icon={Users} tone="indigo" href="/admin/candidates" />
-        <StatCard label="Taking the test" value={loading ? '–' : tabs.in_progress} hint="Invited or part-way" Icon={Hourglass} tone="slate" href="/admin/candidates?tab=in_progress" />
-        <StatCard label="Ready to review" value={loading ? '–' : tabs.ready} hint="Finished all five stages" Icon={UserCheck} tone="amber" href="/admin/candidates?tab=ready" />
-        <StatCard label="Selected" value={loading ? '–' : tabs.selected} hint="Hired or offered" Icon={CheckCircle2} tone="emerald" href="/admin/candidates?tab=selected" />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base font-semibold text-slate-900">Hiring at a glance</h2>
+        <RangeTabs value={range} onChange={setRange} />
       </div>
+      <HeadlineCards headline={headline} loading={loading} periodLabel={range === 'all' ? 'all time' : `last ${range} days`} />
+      <HiringInsights candidates={candidates} jobs={jobs} range={range} loading={loading} showHeadline={false} />
 
       {canEdit(user?.role) && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

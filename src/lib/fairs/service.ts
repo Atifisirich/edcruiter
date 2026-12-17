@@ -13,6 +13,7 @@ import {
   addDays, boothLimits, chooseAddons, cleanBooth, cleanFair, contactsVisible, couponCode, earlyBirdOn, FAIR_CONSENT_VERSION, indiaDay, isPublic,
   liveNow, overlaps, priceBooth, sellingBooths, slotTimes, slugOf, takingApplications, text,
 } from './rules';
+import { tally } from './report';
 import type { Booking, Booth, Coupon, Decision, Fair, FairApplication, FairPackage, FairStore, Registration } from './types';
 
 const bad = (message: string) => new ApiError(400, message);
@@ -309,11 +310,16 @@ export async function saveBooth(store: FairStore, fair: Fair, schoolId: string, 
 export async function schoolView(store: FairStore, teachers: TeacherStore | null, fair: Fair, schoolId: string, now: Date = new Date()) {
   const booth = await boothOfSchool(store, fair, schoolId);
   const applicants = [];
+  let rawApplications: FairApplication[] = [];
+  let checkedInIds = new Set<string>();
   if (booth && booth.payment === 'paid' && teachers) {
     const mine = { fair_id: fair.id, school_id: schoolId };
     const [applications, bookings] = await Promise.all([store.list('application', mine), store.list('booking', mine)]);
+    rawApplications = applications;
     const showContacts = contactsVisible(fair, now);
     const badges = await testBadges(store, fair);
+    const checkedIn = new Set((await store.list('registration', { fair_id: fair.id })).filter((r) => r.checked_in_at).map((r) => r.teacher_id));
+    checkedInIds = checkedIn;
     const people = new Map<string, { teacher: Teacher | null; profile: TeacherProfile | null }>();
     for (const a of applications.sort((x, y) => x.created_at.localeCompare(y.created_at))) {
       if (!people.has(a.teacher_id)) {
@@ -323,6 +329,7 @@ export async function schoolView(store: FairStore, teachers: TeacherStore | null
       if (!teacher) continue;
       applicants.push({
         id: a.id, vacancy_title: a.vacancy_title, decision: a.decision, note: a.note, applied_at: a.created_at,
+        checked_in: checkedIn.has(a.teacher_id), interviewed_at: a.interviewed_at ?? null, candidate_id: a.candidate_id ?? null,
         name: teacher.name,
         email: showContacts ? teacher.email : null,
         phone: showContacts ? teacher.phone : null,
@@ -336,8 +343,11 @@ export async function schoolView(store: FairStore, teachers: TeacherStore | null
       });
     }
   }
+  const stats = tally(rawApplications.map((a) => ({
+    teacher_id: a.teacher_id, decision: a.decision, checked_in: checkedInIds.has(a.teacher_id), interviewed: !!a.interviewed_at, moved: !!a.candidate_id,
+  })));
   return {
-    fair, booth, applicants, selling: sellingBooths(fair, now), contacts_visible: contactsVisible(fair, now),
+    fair, booth, applicants, stats, selling: sellingBooths(fair, now), contacts_visible: contactsVisible(fair, now),
     limits: booth ? boothLimits(booth.package, booth.addons) : null, early_bird: earlyBirdOn(fair, now), live: liveNow(fair, now),
     invites_used: booth ? (await store.list('invite', { fair_id: fair.id, school_id: schoolId })).length : 0,
   };
@@ -345,7 +355,9 @@ export async function schoolView(store: FairStore, teachers: TeacherStore | null
 
 const DECISIONS: Decision[] = ['new', 'shortlisted', 'maybe', 'not_selected'];
 
-export async function decideApplicant(store: FairStore, schoolId: string, applicationId: unknown, decision: unknown, note: unknown): Promise<FairApplication> {
+export async function decideApplicant(
+  store: FairStore, schoolId: string, applicationId: unknown, decision: unknown, note: unknown, interviewed?: unknown, now: Date = new Date(),
+): Promise<FairApplication> {
   const application = typeof applicationId === 'string' ? await store.get('application', applicationId) : null;
   if (!application || application.school_id !== schoolId) throw missing('Applicant');
   const patch: Partial<FairApplication> = {};
@@ -354,6 +366,8 @@ export async function decideApplicant(store: FairStore, schoolId: string, applic
     patch.decision = decision as Decision;
   }
   if (note !== undefined) patch.note = text(note, 1000);
+  if (interviewed === true && !application.interviewed_at) patch.interviewed_at = now.toISOString();
+  if (interviewed === false) patch.interviewed_at = null;
   return (await store.update('application', application.id, patch))!;
 }
 

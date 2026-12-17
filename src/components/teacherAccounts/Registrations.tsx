@@ -17,24 +17,41 @@ export interface RegistrationData {
   people: Record<string, { stage: RegistrationStage; account: boolean }>;
 }
 
-export default function Registrations({ data }: { data: RegistrationData }) {
+export type RegistrationStep = 'link' | 'registered' | 'started' | 'completed';
+
+/** With `onPick`, each card is a button that shows just those people; `active` marks the chosen one. */
+export default function Registrations({ data, onPick, active }: { data: RegistrationData; onPick?: (step: RegistrationStep) => void; active?: RegistrationStep | null }) {
   const steps = [
-    ['Link sent', data.link_sent],
-    ['Registered', data.registered],
-    ['Test started', data.started],
-    ['Test completed', data.completed],
+    ['Link sent', data.link_sent, 'link'],
+    ['Registered', data.registered, 'registered'],
+    ['Test started', data.started, 'started'],
+    ['Test completed', data.completed, 'completed'],
   ] as const;
 
   return (
     <Card>
       <CardHeader title="Registrations" description="What the people moved to Candidates have done so far." />
       <ol className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        {steps.map(([label, count], i) => (
-          <li key={label} className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-            <p className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">{count}</p>
-            <p className="text-sm text-slate-600">{i + 1}. {label}</p>
-          </li>
-        ))}
+        {steps.map(([label, count, step], i) => {
+          const body = (
+            <>
+              <p className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">{count}</p>
+              <p className="text-sm text-slate-600">{i + 1}. {label}</p>
+            </>
+          );
+          return (
+            <li key={label}>
+              {onPick ? (
+                <button type="button" onClick={() => onPick(step)} aria-pressed={active === step} title={`Show the ${count} ${count === 1 ? 'person' : 'people'}`}
+                  className={`w-full text-left rounded-xl border p-3 cursor-pointer transition-colors ${active === step ? 'bg-indigo-50 border-indigo-300' : 'bg-slate-50 border-slate-200 hover:bg-indigo-50/50 hover:border-indigo-200'}`}>
+                  {body}
+                </button>
+              ) : (
+                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">{body}</div>
+              )}
+            </li>
+          );
+        })}
       </ol>
       {data.enabled && (
         <p className="mt-3 text-sm text-slate-600">

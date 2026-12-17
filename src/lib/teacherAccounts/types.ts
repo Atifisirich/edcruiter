@@ -76,6 +76,8 @@ export interface TeacherStore {
   updateTeacher(id: string, patch: Partial<Pick<Teacher, 'name' | 'email' | 'phone' | 'password_hash' | 'email_verified_at' | 'last_login_at'>>): Promise<Teacher | null>;
   /** Removes the account, its profile, links and consents. */
   deleteTeacher(id: string): Promise<void>;
+  /** When each account was created, for platform counts. Optional so older stores keep working. */
+  teacherCreatedDates?(): Promise<string[]>;
 
   getProfile(teacherId: string): Promise<TeacherProfile | null>;
   saveProfile(profile: TeacherProfile): Promise<TeacherProfile>;

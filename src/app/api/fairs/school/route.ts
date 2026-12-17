@@ -1,10 +1,13 @@
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { auditAsStaff, requireSchoolAccess } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { isPublic, sellingBooths } from '@/lib/fairs/rules';
 import {
   chooseTicket, claimBoothPayment, decideApplicant, fairById, listFairs, onlineAvailable, saveBooth, schoolView, upiDetails,
 } from '@/lib/fairs/service';
+import { checkIn } from '@/lib/fairs/checkin';
+import { moveToCandidates } from '@/lib/fairs/followup';
+import { schoolReport } from '@/lib/fairs/reports';
 import { inviteTeacher, searchTeachers } from '@/lib/fairs/invites';
 import { callNext, finishQueueEntry, reportTeacher, schoolLive, sendMessage, setDesk } from '@/lib/fairs/live';
 import { HIRING_TEAM } from '@/lib/permissions';
@@ -22,7 +25,10 @@ import { appUrlOf, json, readBody, withFairs } from '../_shared';
  *                               { id, action: 'desk', open } | 'call_next' { room } | 'finish' { entry_id } | 'message' { teacher_id, text }
  *                               | 'report' { application_id, reason } | 'invite' { registration_id, vacancy_id, message }  (hiring team)
  *   PUT   ?school_id=…          { id, …booth page }
- *   PATCH ?school_id=…          { application_id, decision?, note? }
+ *   GET   …&id=…&part=report    the after-fair summary; part=report_csv gives it as a spreadsheet
+ *   POST  …  { id, action: 'checkin', code }  scan or type a teacher's pass at the desk (hiring team)
+ *            { id, action: 'followup', decisions?, application_ids?, send_test? }  add liked teachers to Candidates (hiring team)
+ *   PATCH ?school_id=…          { application_id, decision?, note?, interviewed? }
  */
 async function school(req: NextRequest, anyOf = HIRING_TEAM) {
   const ctx = await requireSchoolAccess(new URL(req.url).searchParams.get('school_id'), { anyOf, managementView: req.method === 'GET' });
@@ -48,6 +54,17 @@ export async function GET(req: NextRequest) {
         subject: params.get('subject'), location: params.get('location'), grade: params.get('grade'),
       }));
     }
+    if (id && (params.get('part') === 'report' || params.get('part') === 'report_csv')) {
+      if (!teachers) throw new ApiError(503, 'Teacher accounts are switched off.');
+      const report = await schoolReport(store, teachers, await fairById(store, id), ctx.schoolId);
+      if (params.get('part') === 'report') return json(report);
+      return new NextResponse(report.csv, {
+        headers: {
+          'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'no-store',
+          'Content-Disposition': `attachment; filename="${report.fair.name.replace(/[^\w-]+/g, '-').slice(0, 40)}-results.csv"`,
+        },
+      });
+    }
     if (id) {
       const fair = await fairById(store, id);
       const view = await schoolView(store, getTeacherStore(), fair, ctx.schoolId);
@@ -67,7 +84,7 @@ export async function GET(req: NextRequest) {
   });
 }
 
-const TEAM_ACTIONS = ['desk', 'call_next', 'finish', 'message', 'report', 'invite'];
+const TEAM_ACTIONS = ['desk', 'call_next', 'finish', 'message', 'report', 'invite', 'checkin', 'followup'];
 
 export async function POST(req: NextRequest) {
   return withFairs(async (store) => {
@@ -78,6 +95,16 @@ export async function POST(req: NextRequest) {
       const teachers = getTeacherStore();
       if (body.action === 'desk') await setDesk(store, fair, ctx.schoolId, body.open === true);
       else if (body.action === 'call_next') return json({ called: await callNext(store, fair, ctx.schoolId, body.room) });
+      else if (body.action === 'checkin') return json({ checkin: await checkIn(store, getTeacherStore(), fair, body.code) });
+      else if (body.action === 'followup') {
+        if (!teachers) throw new ApiError(503, 'Teacher accounts are switched off.');
+        const result = await moveToCandidates(store, teachers, fair, ctx.schoolId, { decisions: body.decisions, applicationIds: body.application_ids, sendTest: body.send_test });
+        auditAsStaff(ctx, ctx.schoolId, {
+          action: 'FAIR_FOLLOW_UP', resource: `Hiring fair: ${fair.name}`,
+          details: `${result.moved} added to Candidates, ${result.already} already there, ${result.sent} test links sent.`,
+        });
+        return json({ result });
+      }
       else if (body.action === 'finish') await finishQueueEntry(store, ctx.schoolId, body.entry_id);
       else if (body.action === 'message') await sendMessage(store, fair, 'school', ctx.schoolId, `booth_${fair.slug}_${ctx.schoolId}`, body.teacher_id, body.text);
       else if (body.action === 'report') await reportTeacher(store, fair, ctx.schoolId, body.application_id, body.reason);
@@ -113,7 +140,7 @@ export async function PATCH(req: NextRequest) {
   return withFairs(async (store) => {
     const ctx = await school(req);
     const body = await readBody(req);
-    await decideApplicant(store, ctx.schoolId, body.application_id, body.decision, body.note);
+    await decideApplicant(store, ctx.schoolId, body.application_id, body.decision, body.note, body.interviewed);
     return json({ ok: true });
   });
 }

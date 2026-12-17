@@ -97,6 +97,16 @@ export function supabaseTeacherStore(url: string, serviceRoleKey: string, fetchI
       }
     },
 
+    async teacherCreatedDates() {
+      const dates: string[] = [];
+      const PAGE = 1000;
+      for (let offset = 0; ; offset += PAGE) {
+        const rows = await request<{ created_at: string }>('GET', 'teachers', { select: 'created_at', order: 'created_at.asc', limit: String(PAGE), offset: String(offset) });
+        dates.push(...rows.map((r) => iso(r.created_at)));
+        if (rows.length < PAGE) return dates;
+      }
+    },
+
     getTeacherById: (id) => findTeacher('id', id),
     getTeacherByEmail: (email) => findTeacher('email', emailValue(email)),
     getTeacherByPhone: (phone) => findTeacher('phone', phoneValue(phone)),

@@ -65,7 +65,20 @@ export function canEdit(role: UserRole | string | undefined): boolean {
  * lets management in (see `managementView` in auth.ts, passed by read routes only).
  */
 export function canViewAll(role: UserRole | string | undefined): boolean {
-  return isAdmin(role) || isManagement(role);
+  return isAdmin(role) || isManagement(role) || isPrincipal(role);
+}
+
+/** The principal (institute head). Sees what management sees, read-only; keeps their own review work. */
+export function isPrincipal(role: UserRole | string | undefined): boolean {
+  return role === 'INSTITUTE_HEAD';
+}
+
+/**
+ * Management or the principal: the levels that see every page of the school.
+ * Management may also add and edit (canEdit); the principal may only look.
+ */
+export function seesEverything(role: UserRole | string | undefined): boolean {
+  return isManagement(role) || isPrincipal(role);
 }
 
 /**

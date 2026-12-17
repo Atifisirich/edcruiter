@@ -9,7 +9,9 @@ import PayOnline from '@/components/admin/callSpend/PayOnline';
 import { Badge, buttonClass, Card, CardHeader, inputClass, PageHeader, selectClass } from '@/components/admin/ui';
 import { fairApi } from '@/components/fairs/api';
 import ReportButton from '@/components/fairs/ReportButton';
+import SchoolFairDashboard from '@/components/fairs/SchoolFairDashboard';
 import TalksEditor from '@/components/fairs/TalksEditor';
+import type { Tally } from '@/lib/fairs/report';
 import UpiPay, { type PayTo } from '@/components/fairs/UpiPay';
 import { ErrorNote, labelClass, OkNote } from '@/components/teacherAccounts/parts';
 import { formatInr } from '@/lib/callBilling';
@@ -21,13 +23,14 @@ interface FairRow { id: string; slug: string; name: string; city: string; starts
 
 interface Applicant {
   id: string; vacancy_title: string; decision: Decision; note: string; name: string; email: string | null; phone: string | null;
+  checked_in: boolean; interviewed_at: string | null; candidate_id: string | null;
   profile: Omit<TeacherProfile, 'teacher_id' | 'updated_at'> | null;
   interviews: { starts_at: string; room_link: string }[];
   badge: string | null;
 }
 
 interface View {
-  fair: Fair; booth: Booth | null; applicants: Applicant[]; selling: boolean; contacts_visible: boolean;
+  fair: Fair; booth: Booth | null; applicants: Applicant[]; stats: Tally; selling: boolean; contacts_visible: boolean;
   pay_to: PayTo | null; online: { test: boolean } | null; can_pay: boolean;
   limits: BoothLimits | null; early_bird: boolean; live: boolean; invites_used: number;
 }
@@ -96,6 +99,12 @@ export default function SchoolFairsPage() {
       {view && (
         <>
           <Ticket view={view} schoolId={schoolId} send={send} reload={() => open(view.fair.id)} />
+          {view.booth?.payment === 'paid' && (
+            <SchoolFairDashboard
+              stats={view.stats} url={url} fairId={view.fair.id} contactsVisible={view.contacts_visible} live={view.live}
+              reload={() => open(view.fair.id)}
+            />
+          )}
           {view.booth?.payment === 'paid' && view.live && <LiveDesk view={view} schoolId={schoolId} />}
           {view.booth && view.limits && (
             <BoothEditor
@@ -337,6 +346,9 @@ function Applicants({ view, send }: { view: View; send: Send }) {
                 <p className="font-semibold text-slate-900">
                   {a.name} <span className="font-normal text-slate-500">for {a.vacancy_title}</span>
                   {a.badge && <> <Badge tone="emerald">{a.badge}</Badge></>}
+                  {a.checked_in && <> <Badge tone="emerald">At the fair</Badge></>}
+                  {a.interviewed_at && <> <Badge tone="indigo">Interviewed</Badge></>}
+                  {a.candidate_id && <> <Badge tone="slate">In Candidates</Badge></>}
                 </p>
                 {(a.email || a.phone) && <p className="text-slate-600">{[a.phone, a.email].filter(Boolean).join(' · ')}</p>}
               </div>
@@ -359,6 +371,10 @@ function Applicants({ view, send }: { view: View; send: Send }) {
                 Interview {indiaDateTime(i.starts_at)} · <a href={i.room_link} target="_blank" rel="noreferrer" className="font-semibold underline">Join room</a>
               </p>
             ))}
+            <label className="flex items-center gap-2 text-slate-700">
+              <input type="checkbox" checked={!!a.interviewed_at} onChange={(e) => void send('PATCH', { application_id: a.id, interviewed: e.target.checked }, 'Saved.')} />
+              We spoke to this teacher
+            </label>
             <input
               aria-label={`Note about ${a.name}`}
               placeholder="Private note (saves when you leave the box)"
@@ -376,7 +392,8 @@ function Applicants({ view, send }: { view: View; send: Send }) {
 
 interface Desk {
   live: boolean; desk_open: boolean; rooms: number;
-  queue: { id: string; teacher_id: string; name: string; status: 'waiting' | 'called'; room: number; joined_at: string; online: boolean }[];
+  queue: { id: string; teacher_id: string; name: string; status: 'waiting' | 'called'; room: number; joined_at: string; online: boolean; ticket: number | null; checked_in: boolean }[];
+  schedule: { id: string; name: string; starts_at: string; minutes: number; checked_in: boolean }[];
   conversations: { teacher_id: string; name: string; online: boolean; messages: { from: 'school' | 'teacher'; text: string; at: string }[] }[];
 }
 
@@ -438,9 +455,17 @@ function LiveDesk({ view, schoolId }: { view: View; schoolId: string }) {
         <p className="text-sm font-semibold text-slate-900">Waiting ({desk.queue.filter((q) => q.status === 'waiting').length})</p>
         {desk.queue.filter((q) => q.status === 'waiting').length === 0 && <p className="text-sm text-slate-500">Nobody is waiting.</p>}
         <ol className="list-decimal pl-5 text-sm text-slate-700">
-          {desk.queue.filter((q) => q.status === 'waiting').map((q) => <li key={q.id}>{q.name}{!q.online && ' (away)'}</li>)}
+          {desk.queue.filter((q) => q.status === 'waiting').map((q) => <li key={q.id}>{q.ticket ? `No. ${q.ticket}: ` : ''}{q.name}{q.checked_in && ' · at the fair'}{!q.online && ' (away)'}</li>)}
         </ol>
       </div>
+      {desk.schedule.length > 0 && (
+        <div className="space-y-1">
+          <p className="text-sm font-semibold text-slate-900">Booked interview times ({desk.schedule.length})</p>
+          <ul className="text-sm text-slate-700">
+            {desk.schedule.map((s) => <li key={s.id}>{indiaDateTime(s.starts_at)} · {s.name}{s.checked_in ? ' · at the fair' : ''}</li>)}
+          </ul>
+        </div>
+      )}
       {desk.conversations.length > 0 && (
         <div className="space-y-2">
           <label className={labelClass}>

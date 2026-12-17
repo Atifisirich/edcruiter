@@ -1,3 +1,4 @@
+import { backgroundGate } from '@/lib/backgroundCheck';
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { assertSchoolActive, auditAsStaff, authErrorResponse, requireSchoolAccess } from '@/lib/auth';
@@ -11,13 +12,15 @@ import { buildSentLetter } from '@/lib/offerTemplates';
 import { parseSendChoices, sendLine } from '@/lib/offerSending';
 import { deliverOffer } from '@/lib/offerDelivery';
 import { notifyPassedTo } from '@/lib/reviewNotify';
+import { cancelOpenInterviews } from '@/lib/withdrawal';
 import { isAdmin } from '@/lib/permissions';
 import type { ReviewRound, RoundAssignment } from '@/lib/types';
 import { ATTEMPT_STAGES } from '@/lib/stageAttempts';
 import { ensureOnboardingStarted } from '@/lib/onboarding';
 import type { StageKey } from '@/lib/types';
+import { stepsOf } from '@/lib/candidateProgress';
 
-const ACTIONS = new Set<DecisionAction>(['shortlist', 'hold', 'reject', 'reopen', 'round_pass', 'round_reject', 'offer_sent', 'candidate_declined', 'offer_accepted', 'joined', 'not_joined', 'undo_joined', 'offer_link']);
+const ACTIONS = new Set<DecisionAction>(['shortlist', 'hold', 'reject', 'talent_pool', 'remove_from_pool', 'reopen', 'round_pass', 'round_reject', 'offer_sent', 'candidate_declined', 'offer_accepted', 'joined', 'not_joined', 'undo_joined', 'offer_link']);
 
 function refusal(action: unknown, roundName?: string): string {
   if (action === 'reopen') return 'Only the school admin can reopen a decision.';
@@ -123,10 +126,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       note: typeof body.note === 'string' ? body.note.slice(0, 1000) : undefined,
       date: typeof body.date === 'string' ? body.date.slice(0, 10) : undefined,
       reasonKey: typeof body.reason_key === 'string' && body.reason_key ? body.reason_key : undefined,
+      availableFrom: typeof body.available_from === 'string' ? body.available_from.slice(0, 10) : undefined,
     };
 
     const candidate = db.getCandidateById(ctx.schoolId, id);
     if (!candidate) return NextResponse.json({ error: 'Candidate not found' }, { status: 404 });
+
+    // Shortlisting before the test is finished needs a reason: how many steps are done comes from the saved results.
+    if (input.action === 'shortlist') {
+      const keys = [...new Set(db.getStageResultsByCandidate(ctx.schoolId, id).map((r) => r.stage_key))];
+      input.steps = stepsOf({ ...candidate, stages_completed: keys.length, done_keys: keys, ai_interview_status: candidate.ai_interview?.status });
+    }
 
     // A reviewer was given this teacher: HR waits for their report card before passing or stopping.
     if ((input.action === 'round_pass' || input.action === 'round_reject') && round && reviewStillOwed(candidate, round.id) && !isAdmin(ctx.role)) {
@@ -148,6 +158,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const outcome = decide(candidate, input, { id: ctx.user.id, name: ctx.user.name }, undefined, rounds);
     if (!outcome.ok) return NextResponse.json({ error: outcome.error }, { status: 400 });
+
+    // Background verification: the school can require it before the offer goes out or before joining.
+    if (input.action === 'offer_sent' || input.action === 'joined') {
+      const blocked = backgroundGate(db.getSchoolById(ctx.schoolId), candidate, input.action === 'joined' ? 'joined' : 'offer');
+      if (blocked) return NextResponse.json({ error: blocked }, { status: 400 });
+    }
 
     // The offer letter that went with "offer sent", when it was prepared here, is kept so it can be printed again.
     // ("Offer already sent" sends no letter.)
@@ -196,8 +212,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     auditAsStaff(ctx, ctx.schoolId, {
       action: `DECISION_${input.action.toUpperCase()}`,
       resource: `Candidate: ${candidate.name}`,
-      details: `${outcome.message}${letterNote}${input.note ? ` Note: ${input.note.trim()}` : ''}`,
+      details: `${outcome.message}${letterNote}${input.availableFrom && input.action === 'talent_pool' ? ` Available from ${input.availableFrom}.` : ''}${input.reasonKey && input.action !== 'candidate_declined' ? ` Reason: ${input.reasonKey}.` : ''}${input.note ? ` Note: ${input.note.trim()}` : ''}`,
     });
+
+    // A teacher who withdrew, or is not moving forward, no longer needs their booked interviews.
+    if (input.action === 'candidate_declined' || input.action === 'reject') {
+      const closedBy = input.action === 'candidate_declined' ? 'the teacher withdrew' : 'the teacher is not moving forward';
+      const n = cancelOpenInterviews(ctx.schoolId, id, ctx.user.name, closedBy);
+      if (n) auditAsStaff(ctx, ctx.schoolId, { action: 'INTERVIEW_CANCELLED', resource: `Candidate: ${candidate.name}`, details: `${n} booked interview${n === 1 ? '' : 's'} cancelled because ${closedBy}.` });
+    }
 
     // A yes moves the teacher on: whoever runs the next round (and HR) is told to book it.
     let nextUp: ReviewRound | null | undefined;

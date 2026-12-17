@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { takingApplications } from '@/lib/fairs/rules';
+import { passOf } from '@/lib/fairs/checkin';
 import { joinQueue, leaveQueue, reportSchool, sendMessage, teacherLive } from '@/lib/fairs/live';
 import {
   apply, book, cancelBooking, claimPassPayment, onlineAvailable, publicFair, publicList, publicView, register, registrationOf, savePrefs, upiDetails,
@@ -14,6 +15,7 @@ import { json, OFF_MESSAGE, readBody, withFairs } from '../_shared';
  * The public fair pages.
  *   GET             fairs that are open
  *   GET  ?slug=…    one fair, with the signed-in teacher's own applications
+ *   GET  ?slug=…&part=pass   the teacher's check-in code for the QR pass
  *   GET  ?slug=…&part=live   fair day: open desks, the teacher's queues and messages
  *   POST ?slug=…    { action: 'signup' | 'register' | 'prefs' | 'apply' | 'book' | 'cancel' | 'claim_pass'
  *                    | 'queue' | 'leave_queue' | 'message' | 'report' }
@@ -32,6 +34,10 @@ export async function GET(req: NextRequest) {
     const fair = await publicFair(store, slug);
     const teachers = teachersOrOff();
     const teacher = await teacherFromRequest(req, teachers);
+    if (params.get('part') === 'pass') {
+      if (!teacher) throw new ApiError(401, 'Sign in to your account to continue.');
+      return json(await passOf(store, fair, teacher.id));
+    }
     if (params.get('part') === 'live') {
       if (!teacher) throw new ApiError(401, 'Sign in to your account to continue.');
       await registrationOf(store, fair, teacher.id);

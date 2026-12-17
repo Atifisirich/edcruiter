@@ -46,6 +46,7 @@ export default function StageBriefing({
   applicationId,
   faceReference,
   testReady,
+  testWait = 'Test being prepared…',
   starting,
   startError,
   onStart,
@@ -56,6 +57,8 @@ export default function StageBriefing({
   applicationId?: string;
   faceReference?: FaceReference;
   testReady: boolean;
+  /** What to say while the test is not ready. */
+  testWait?: string;
   starting: boolean;
   startError: string;
   onStart: () => void;
@@ -220,7 +223,7 @@ export default function StageBriefing({
             <Check done={acknowledged}>Rules ticked</Check>
             <Check done={cameraDone}>Camera and microphone on</Check>
             <Check done={cameraDone && faceCleared}>It is you</Check>
-            <Check done={testReady}>{testReady ? 'Test ready' : 'Test being prepared…'}</Check>
+            <Check done={testReady}>{testReady ? 'Test ready' : testWait}</Check>
           </ul>
         </div>
         <button

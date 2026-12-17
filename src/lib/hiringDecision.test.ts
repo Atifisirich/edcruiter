@@ -26,18 +26,60 @@ describe('after reading the report', () => {
     expect(candidateState({ ...base(), ...(r.updates as Partial<Candidate>) }).tab).toBe('shortlisted');
   });
 
-  it('puts on hold without moving them out of review', () => {
-    const r = ok(base(), { action: 'hold' });
+  it('puts on hold without moving them out of review, with a reason and a comment', () => {
+    const r = ok(base(), { action: 'hold', reasonKey: 'waiting_documents', note: 'Degree copy due Friday' });
     expect(candidateState({ ...base(), ...(r.updates as Partial<Candidate>) }).label).toBe('On hold');
+    expect(r.updates).toMatchObject({ hold_reason: { key: 'waiting_documents', text: 'Waiting for documents — Degree copy due Friday', at: NOW, by: actor } });
+  });
+
+  it('refuses a hold without a reason or without a comment', () => {
+    expect(decide(base(), { action: 'hold' }, actor, NOW).ok).toBe(false);
+    expect(decide(base(), { action: 'hold', reasonKey: 'comparing' }, actor, NOW).ok).toBe(false);
+    expect(decide(base(), { action: 'hold', reasonKey: 'comparing', note: ' ' }, actor, NOW).ok).toBe(false);
+    expect(decide(base(), { action: 'hold', reasonKey: 'nonsense', note: 'abc' }, actor, NOW).ok).toBe(false);
   });
 
   it('needs a reason to turn someone down, records it, and says the candidate should be told', () => {
     const none = decide(base(), { action: 'reject', note: ' ' }, actor, NOW);
     expect(none.ok).toBe(false);
-    const r = ok(base(), { action: 'reject', note: 'Subject depth was weak' });
-    expect(r.updates).toMatchObject({ status: 'rejected', shortlist_status: 'rejected', rejected_by_school_at: NOW, rejected_by_school_reason: 'Subject depth was weak' });
+    expect(decide(base(), { action: 'reject', note: 'Subject depth was weak' }, actor, NOW).ok).toBe(false);
+    expect(decide(base(), { action: 'reject', reasonKey: 'other', note: ' ' }, actor, NOW).ok).toBe(false);
+    const r = ok(base(), { action: 'reject', reasonKey: 'weak_subject', note: 'Subject depth was weak' });
+    expect(r.updates).toMatchObject({ status: 'rejected', shortlist_status: 'rejected', rejected_by_school_at: NOW, rejected_by_school_reason: 'Weak subject knowledge — Subject depth was weak', reject_reason_key: 'weak_subject' });
     expect(r.declinesCandidate).toBe(true);
     expect(candidateState({ ...base(), ...(r.updates as Partial<Candidate>) }).tab).toBe('rejected');
+  });
+
+  it('reopening clears the hold reason and the reject reason key', () => {
+    const held = base({ shortlist_status: 'hold', hold_reason: { key: 'comparing', text: 'x', at: NOW, by: actor } });
+    expect((ok(held, { action: 'reopen' }).updates as Record<string, unknown>).hold_reason).toBeNull();
+    const rejected = base({ status: 'rejected', rejected_by_school_at: NOW, reject_reason_key: 'other' });
+    expect((ok(rejected, { action: 'reopen' }).updates as Record<string, unknown>).reject_reason_key).toBeNull();
+  });
+
+  it('keeps someone for the future without rejecting them or telling them', () => {
+    expect(decide(base(), { action: 'talent_pool', note: 'Good, no vacancy' }, actor, NOW).ok).toBe(false);
+    expect(decide(base(), { action: 'talent_pool', availableFrom: '2026-10-01', note: 'Good' }, actor, NOW).ok).toBe(false);
+    expect(decide(base(), { action: 'talent_pool', availableFrom: '2026-12-01' }, actor, NOW).ok).toBe(false);
+    const r = ok(base(), { action: 'talent_pool', availableFrom: '2027-05-01', note: 'Good, no vacancy' });
+    expect(r.declinesCandidate).toBe(false);
+    expect(r.updates).toMatchObject({ talent_pool: { available_from: '2027-05-01', reason: 'Good, no vacancy', at: NOW, by: actor } });
+    expect((r.updates as Record<string, unknown>).status).toBeUndefined();
+    const pooled = { ...base(), ...(r.updates as Partial<Candidate>) };
+    expect(decide(pooled, { action: 'talent_pool', availableFrom: '2027-05-01', note: 'again' }, actor, NOW).ok).toBe(false);
+    expect((ok(pooled, { action: 'remove_from_pool' }).updates as Record<string, unknown>).talent_pool).toBeNull();
+    expect(decide(base(), { action: 'remove_from_pool' }, actor, NOW).ok).toBe(false);
+  });
+
+  it('shortlists straight away when the test is finished', () => {
+    const r = ok(base(), { action: 'shortlist', steps: { done: 5, total: 5 } });
+    expect((r.updates as Record<string, unknown>).shortlisted_direct).toBeUndefined();
+  });
+
+  it('needs a reason to shortlist before the test is finished, and marks it direct', () => {
+    expect(decide(base(), { action: 'shortlist', steps: { done: 2, total: 5 } }, actor, NOW).ok).toBe(false);
+    const r = ok(base(), { action: 'shortlist', steps: { done: 2, total: 5 }, note: 'Met at the hiring fair' });
+    expect(r.updates).toMatchObject({ shortlist_status: 'shortlisted', shortlisted_direct: { reason: 'Met at the hiring fair', at: NOW, by: actor, stages_done: 2 } });
   });
 
   it('reopens someone who was turned down and clears the reason', () => {
@@ -52,7 +94,7 @@ describe('after reading the report', () => {
   it('will not shortlist or hold someone already turned down', () => {
     const rejected = base({ status: 'rejected', rejected_by_school_at: NOW });
     expect(decide(rejected, { action: 'shortlist' }, actor, NOW).ok).toBe(false);
-    expect(decide(rejected, { action: 'hold' }, actor, NOW).ok).toBe(false);
+    expect(decide(rejected, { action: 'hold', reasonKey: 'comparing', note: 'abc' }, actor, NOW).ok).toBe(false);
   });
 });
 

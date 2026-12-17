@@ -1,12 +1,14 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useContext, useMemo, useState } from 'react';
+import { AdminContext } from '@/components/admin/adminContext';
+import { subjectListFor } from '@/lib/subjectCatalog';
 import { Loader2, X } from 'lucide-react';
 import GradePicker from '@/components/admin/GradePicker';
 import InterviewModePicker from '@/components/admin/InterviewModePicker';
 import { inputClass, selectClass, buttonClass } from '@/components/admin/ui';
 import { cleanGrades, gradesFromSegment } from '@/lib/grades';
-import { CURRICULA, VACANCY_SUBJECTS, curriculumLabel, followsBoard } from '@/lib/subjects';
+import { CURRICULA, curriculumLabel, followsBoard } from '@/lib/subjects';
 import { digitsOnly } from '@/lib/salary';
 import { monthlyRange, openingsOf, salaryBounds } from '@/lib/vacancy';
 import type { InterviewMode, PublicVacancy, Branch } from '@/lib/types';
@@ -59,10 +61,12 @@ export default function EditVacancyModal({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
-  const subjects = useMemo(
-    () => ((VACANCY_SUBJECTS as readonly string[]).includes(job.subject) ? [...VACANCY_SUBJECTS] : [job.subject, ...VACANCY_SUBJECTS]),
-    [job.subject]
-  );
+  // The school's own subjects (added under AI tests) appear here too.
+  const schoolSubjects = useContext(AdminContext)?.school?.subjects;
+  const subjects = useMemo(() => {
+    const list = subjectListFor(schoolSubjects);
+    return list.includes(job.subject) ? list : [job.subject, ...list];
+  }, [job.subject, schoolSubjects]);
 
   const save = async (e: React.FormEvent) => {
     e.preventDefault();

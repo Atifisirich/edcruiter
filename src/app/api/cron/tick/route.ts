@@ -8,6 +8,8 @@ import { getFairStore } from '@/lib/fairs/store';
 import { runJobAlerts } from '@/lib/network/schools';
 import { getNetworkStore } from '@/lib/network/records';
 import { getTeacherStore } from '@/lib/teacherAccounts/store';
+import { runTalentPoolReminders } from '@/lib/talentPoolReminders';
+import { sendInterviewReminders } from '@/lib/interviewNotify';
 
 export const dynamic = 'force-dynamic';
 
@@ -49,6 +51,13 @@ export async function POST(req: NextRequest) {
   const ran: string[] = [];
 
   releaseUnplacedOnce();
+
+  try { sendInterviewReminders(new Date()); } catch (e) { warn('interview reminders')(e); }
+
+  if (due('talent-pool', 60 * 60_000, started)) {
+    ran.push('talent-pool');
+    try { runTalentPoolReminders(); } catch (e) { warn('talent pool reminders')(e); }
+  }
 
   if (due('screening-sweep', 5 * 60_000, started)) {
     ran.push('screening-sweep');

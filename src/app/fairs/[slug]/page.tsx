@@ -15,6 +15,7 @@ import UpiPay, { type PayTo } from '@/components/fairs/UpiPay';
 import { errorText, teacherApi, type Me } from '@/components/teacherAccounts/api';
 import { ErrorNote, labelClass, OkNote, PasswordField } from '@/components/teacherAccounts/parts';
 import ProfileForm from '@/components/teacherAccounts/ProfileForm';
+import QrPass from '@/components/fairs/QrPass';
 import { formatInr } from '@/lib/callBilling';
 import { fairDates, indiaDateTime } from '@/lib/fairs/rules';
 import type { PayState, Vacancy } from '@/lib/fairs/types';
@@ -46,7 +47,7 @@ type Act = (body: Record<string, unknown>, done: string) => Promise<void>;
 
 interface Live {
   desks: { booth_id: string; desk_open: boolean; online: boolean; waiting: number }[];
-  queues: { booth_id: string; status: 'waiting' | 'called'; ahead: number; room_link: string }[];
+  queues: { booth_id: string; status: 'waiting' | 'called'; ahead: number; ticket: number | null; room_link: string }[];
   messages: { booth_id: string; from: 'school' | 'teacher'; text: string; at: string }[];
 }
 
@@ -146,6 +147,7 @@ export default function FairPage() {
             </summary>
             <div className="mt-3"><ProfileForm profile={account.profile} onSaved={() => void load()} /></div>
           </details>
+          <QrPass url={url} />
           {me.interviews.length > 0 && (
             <Card>
               <CardHeader title="Your interviews" description="India time." />
@@ -420,7 +422,7 @@ function BoothCard({ booth, view, act, live }: { booth: PublicBooth; view: View;
           )}
           {myQueue?.status === 'waiting' && (
             <p className="text-sm text-slate-700">
-              You are in the queue{myQueue.ahead ? `, ${myQueue.ahead} ahead of you` : ', next'}. Keep this page open.{' '}
+              You are in the queue{myQueue.ticket ? ` as number ${myQueue.ticket}` : ''}{myQueue.ahead ? `, ${myQueue.ahead} ahead of you` : ', next'}. Keep this page open.{' '}
               <button type="button" className="font-semibold text-indigo-600 hover:underline" onClick={() => void act({ action: 'leave_queue', booth_id: booth.id }, 'You left the queue.')}>Leave</button>
             </p>
           )}

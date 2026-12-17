@@ -5,6 +5,11 @@ vi.mock('./db', () => ({ db: { updateCandidate: (...a: unknown[]) => updateCandi
 const sendTemplateMessage = vi.fn();
 vi.mock('./whatsappClient', () => ({ sendTemplateMessage: (...a: unknown[]) => sendTemplateMessage(...a) }));
 
+// Whether the school has an active test for the subject; each test sets it.
+const linkBlockReason = vi.fn((): string | null => null);
+const notifyMissingTest = vi.fn();
+vi.mock('./testGate', () => ({ linkBlockReason: () => linkBlockReason(), notifyMissingTest: (...a: unknown[]) => notifyMissingTest(...a) }));
+
 const sendEmail = vi.fn();
 vi.mock('./emailClient', () => ({ sendEmail: (...a: unknown[]) => sendEmail(...a) }));
 
@@ -22,6 +27,24 @@ beforeEach(() => {
   vi.clearAllMocks();
   process.env.AUTH_SECRET = 'test-secret-for-invite-tests-1234567890';
   sendTemplateMessage.mockResolvedValue({ ok: true, waMessageId: 'wamid.1' });
+  linkBlockReason.mockReturnValue(null);
+});
+
+describe('a link is only sent to a test that exists', () => {
+  it('sends nothing, and tells the hiring team, when the subject has no active test', async () => {
+    linkBlockReason.mockReturnValue('There is no active test for Biology yet.');
+    const out = await sendAssessmentInvite(school, candidate);
+    expect(out).toMatchObject({ ok: false, reason: 'no_test' });
+    expect(sendTemplateMessage).not.toHaveBeenCalled();
+    expect(await sendInviteEmail(school, candidate)).toBe(false);
+    expect(sendEmail).not.toHaveBeenCalled();
+    expect(notifyMissingTest).toHaveBeenCalled();
+  });
+
+  it('says "teaching" while the teacher has not chosen a subject, so the link asks them to choose', async () => {
+    await sendAssessmentInvite(school, { ...candidate, applied_subject: 'General' });
+    expect(sendTemplateMessage.mock.calls[0][0].bodyParams[2]).toBe('teaching');
+  });
 });
 
 describe('sendAssessmentInvite', () => {

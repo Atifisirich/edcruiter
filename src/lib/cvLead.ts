@@ -96,9 +96,9 @@ export function normalizeCvExtraction(raw: RawCvExtraction, filename: string, ct
   const email = EMAIL.test(emailRaw) ? emailRaw : '';
   if (emailRaw && !email) warnings.push(`Email "${raw.email}" does not look valid.`);
 
-  const subject = pickClosest(raw.best_subject, ctx.subjects, 'General');
+  const subject = pickClosest(raw.best_subject, ctx.subjects, '');
   if (!subject.matched) {
-    warnings.push(subject.value === 'General'
+    warnings.push(subject.value === ''
       ? 'Could not tell which subject this teacher teaches — choose one.'
       : `Subject "${subject.value}" is not one of your school's subjects — check it.`);
   }

@@ -15,6 +15,14 @@ const CANDIDATE_PREFIX = '/candidate/';
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  // Hand API routes the real request method (a client cannot set it: it is overwritten here), so
+  // the read-only principal level can be held to GET and HEAD (see roleAllowed in auth.ts).
+  if (pathname.startsWith('/api/')) {
+    const headers = new Headers(request.headers);
+    headers.set('x-edc-method', request.method.toUpperCase());
+    return NextResponse.next({ request: { headers } });
+  }
+
   if (STAFF_PREFIXES.some((p) => pathname.startsWith(p))) {
     const session = readSessionToken(request.cookies.get(SESSION_COOKIE)?.value);
     if (!session) {
@@ -44,5 +52,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/admin/:path*', '/superadmin/:path*', '/reviewer/:path*', '/school/setup/:path*', '/candidate/:path*'],
+  matcher: ['/api/:path*', '/admin/:path*', '/superadmin/:path*', '/reviewer/:path*', '/school/setup/:path*', '/candidate/:path*'],
 };

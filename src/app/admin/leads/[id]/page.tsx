@@ -10,27 +10,34 @@ import { useAdmin } from '@/components/admin/adminContext';
 import { buttonClass } from '@/components/admin/ui';
 import ScreeningSetup from '@/components/admin/leads/ScreeningSetup';
 import LeadUploadDialog from '@/components/admin/leads/LeadUploadDialog';
-import Registrations, { RegistrationBadges, type RegistrationData } from '@/components/teacherAccounts/Registrations';
+import Registrations, { RegistrationBadges, type RegistrationData, type RegistrationStep } from '@/components/teacherAccounts/Registrations';
 import type { LeadList, LeadStatus } from '@/lib/types';
 import { formatDay } from '@/lib/dates';
-import { reasonGroup, reasonGroups } from '@/lib/leadLists';
+import { reachedStep, reasonGroup, reasonHeading, reasonGroups } from '@/lib/leadLists';
 import { TAG_PLACEHOLDERS } from '@/lib/leadMessage';
 import TemplateComposer from '@/components/admin/whatsapp/TemplateComposer';
 import type { WaTemplate } from '@/lib/whatsappTemplates';
 import { useCallingReport } from '@/components/admin/callingReport/SpendStrip';
 
-type Row = { id: string; name: string; phone: string; email: string; subject: string; status: LeadStatus; status_label: string; reason?: string; invited?: boolean; summary?: string; called_at?: string; added_at?: string; calls: number; answers?: { q: string; a: string }[] };
+type Row = { id: string; name: string; phone: string; email: string; subject: string; status: LeadStatus; status_label: string; reason?: string; evidence?: string; invited?: boolean; summary?: string; called_at?: string; added_at?: string; calls: number; answers?: { q: string; a: string }[] };
 type Report = { total: number; waiting: number; calling: number; good_fit: number; moved: number; invited: number; needs_look: number; set_aside: number; answered: number; called: number; reasons: { key: string; text: string; count: number; status: 'set_aside' | 'needs_look' }[]; spent_inr: number; minutes: number; progress: number };
 type View = { list: LeadList; rows: Row[]; report: Report; estimate: { calls: number; cost_inr: number; hours: number; days: number }; price_per_min_inr: number; mode: 'live' | 'demo' };
 
-type Tab = 'good' | 'look' | 'aside' | 'queue' | 'all';
-const TABS: { key: Tab; label: string; match: (s: LeadStatus) => boolean }[] = [
+type Tab = 'good' | 'look' | 'aside' | 'queue' | 'all' | 'reg_link' | 'reg_registered' | 'reg_started' | 'reg_completed';
+/** `stage` is how far a person moved to Candidates has got with registering (none for anyone else). */
+const regTab = (step: RegistrationStep) => (s: LeadStatus, stage?: string) => s === 'moved' && reachedStep(stage, step);
+const TABS: { key: Tab; label: string; match: (s: LeadStatus, stage?: string) => boolean; reg?: RegistrationStep }[] = [
   { key: 'good', label: 'Good fits', match: (s) => s === 'moved' || s === 'good_fit' },
   { key: 'look', label: 'Need a look', match: (s) => s === 'needs_look' },
   { key: 'aside', label: 'Set aside', match: (s) => s === 'set_aside' },
   { key: 'queue', label: 'Still to call', match: (s) => s === 'waiting' || s === 'calling' },
   { key: 'all', label: 'Everyone', match: () => true },
+  { key: 'reg_link', label: 'Link sent', match: regTab('link'), reg: 'link' },
+  { key: 'reg_registered', label: 'Registered', match: regTab('registered'), reg: 'registered' },
+  { key: 'reg_started', label: 'Test started', match: regTab('started'), reg: 'started' },
+  { key: 'reg_completed', label: 'Test completed', match: regTab('completed'), reg: 'completed' },
 ];
+const REG_TAB: Record<RegistrationStep, Tab> = { link: 'reg_link', registered: 'reg_registered', started: 'reg_started', completed: 'reg_completed' };
 const PILL: Record<LeadStatus, string> = {
   moved: 'bg-emerald-100 text-emerald-800', good_fit: 'bg-emerald-100 text-emerald-800', needs_look: 'bg-amber-100 text-amber-900',
   set_aside: 'bg-slate-200 text-slate-700', waiting: 'bg-slate-100 text-slate-600', calling: 'bg-indigo-100 text-indigo-800',
@@ -119,10 +126,17 @@ export default function LeadListPage() {
     return () => clearInterval(t);
   }, [running, load]);
 
-  const tabRows = useMemo(() => (view ? view.rows.filter((r) => TABS.find((t) => t.key === tab)!.match(r.status)) : []), [view, tab]);
+  const stageOf = useCallback((rowId: string) => registrations?.people?.[rowId]?.stage, [registrations]);
+  const tabRows = useMemo(() => (view ? view.rows.filter((r) => TABS.find((t) => t.key === tab)!.match(r.status, stageOf(r.id))) : []), [view, tab, stageOf]);
   const grouped = tab === 'look' || tab === 'aside';
   const groups = useMemo(() => (grouped ? reasonGroups(tabRows) : []), [grouped, tabRows]);
   const rows = useMemo(() => (grouped && group ? tabRows.filter((r) => reasonGroup(r.reason) === group) : tabRows), [grouped, group, tabRows]);
+  // Need a look and Set aside show a plain heading per reason; the other tabs are one plain list.
+  const sections = useMemo(() => {
+    const shown = rows.slice(0, 300);
+    if (!grouped) return [{ group: '', heading: null as ReturnType<typeof reasonHeading> | null, rows: shown }];
+    return reasonGroups(shown).map((g) => ({ group: g.group, heading: reasonHeading(g.group), rows: shown.filter((r) => reasonGroup(r.reason) === g.group) }));
+  }, [rows, grouped]);
   const pickedRows = rows.filter((r) => picked.has(r.id));
   const canMove = pickedRows.some((r) => r.status === 'good_fit');
   const canMoveBack = pickedRows.some((r) => r.status === 'good_fit' || r.status === 'moved');
@@ -149,8 +163,8 @@ export default function LeadListPage() {
     } finally { setBusy(''); setMore(false); }
   };
 
-  const bulk = async (action: 'to_good_fit' | 'move' | 'move_back' | 'set_aside' | 'recall' | 'decline' | 'whatsapp', extra: Record<string, unknown> = {}): Promise<boolean> => {
-    const ids = pickedRows.map((r) => r.id);
+  const bulk = async (action: 'to_good_fit' | 'move' | 'move_back' | 'set_aside' | 'recall' | 'decline' | 'whatsapp', extra: Record<string, unknown> = {}, onlyIds?: string[]): Promise<boolean> => {
+    const ids = onlyIds ?? pickedRows.map((r) => r.id);
     if (!ids.length) return false;
     if (action === 'move' && ids.length > 5 && !window.confirm(`Move ${ids.length} people into Candidates${list?.on_good_fit === 'move_and_invite' ? ' and send each of them the test link' : ''}?`)) return false;
     if (action === 'move_back' && !window.confirm(`Move ${ids.length} ${ids.length === 1 ? 'person' : 'people'} back to Need a look? Nothing is deleted. A test link already sent cannot be taken back.`)) return false;
@@ -273,12 +287,14 @@ export default function LeadListPage() {
             </section>
           )}
 
-          {registrations && Object.keys(registrations.people ?? {}).length > 0 && <Registrations data={registrations} />}
+          {registrations && Object.keys(registrations.people ?? {}).length > 0 && (
+            <Registrations data={registrations} active={TABS.find((t) => t.key === tab)?.reg ?? null} onPick={(step) => { pickTab(REG_TAB[step]); }} />
+          )}
 
           <section className="bg-white rounded-3xl border border-slate-200 overflow-hidden">
             <div className="flex gap-1 overflow-x-auto px-3 pt-3 border-b border-slate-200" role="tablist">
-              {TABS.map((t) => {
-                const n = view.rows.filter((r) => t.match(r.status)).length;
+              {TABS.filter((t) => !t.reg || (registrations && Object.keys(registrations.people ?? {}).length > 0)).map((t) => {
+                const n = view.rows.filter((r) => t.match(r.status, stageOf(r.id))).length;
                 return (
                   <button key={t.key} type="button" role="tab" aria-selected={tab === t.key} onClick={() => pickTab(t.key)}
                     className={`shrink-0 px-3 py-2 text-sm font-semibold border-b-2 -mb-px cursor-pointer ${tab === t.key ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
@@ -337,11 +353,20 @@ export default function LeadListPage() {
 
             {rows.length === 0 ? (
               <p className="p-8 text-center text-sm text-slate-500">
-                {tab === 'good' ? 'Good fits appear here as calls finish, and when you move someone here from Need a look or Set aside. Move them to Candidates from here.' : tab === 'look' ? 'Nobody needs a look right now.' : tab === 'aside' ? 'Nobody set aside yet.' : 'Nobody left to call.'}
+                {tab === 'good' ? 'Good fits appear here as calls finish, and when you move someone here from Need a look or Set aside. Move them to Candidates from here.' : tab === 'look' ? 'Nobody needs a look right now.' : tab === 'aside' ? 'Nobody set aside yet.' : TABS.find((t) => t.key === tab)?.reg ? 'Nobody has got this far yet.' : 'Nobody left to call.'}
               </p>
             ) : (
-              <ul className="divide-y divide-slate-100">
-                {rows.slice(0, 300).map((r) => (
+              <div>
+                {sections.map((sec) => (
+                  <div key={sec.group || 'all'}>
+                    {sec.heading && (
+                      <div className="px-4 py-2.5 bg-amber-50/60 border-y border-slate-100">
+                        <p className="text-sm font-bold text-slate-900">{sec.heading.title} <span className="text-xs font-semibold text-slate-500">· {sec.rows.length}</span></p>
+                        {sec.heading.help && <p className="text-xs text-slate-600">{sec.heading.help}</p>}
+                      </div>
+                    )}
+                    <ul className="divide-y divide-slate-100">
+                {sec.rows.map((r) => (
                   <li key={r.id} className="flex items-start gap-3 px-4 py-3">
                     {(
                       <input type="checkbox" checked={picked.has(r.id)} onChange={(e) => setPicked((s) => { const n = new Set(s); if (e.target.checked) n.add(r.id); else n.delete(r.id); return n; })}
@@ -351,10 +376,12 @@ export default function LeadListPage() {
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <Link href={`/admin/candidates/${r.id}?from=${encodeURIComponent(`/admin/leads/${id}?tab=${tab}`)}`} className="font-bold text-slate-900 hover:text-indigo-700">{r.name}</Link>
                         <span className={`px-2 py-0.5 rounded-full text-[11px] font-bold ${PILL[r.status]}`}>{r.status === 'moved' ? (r.invited ? 'In Candidates · test sent' : 'In Candidates') : r.status === 'good_fit' ? 'Good fit · not in Candidates yet' : r.status_label}</span>
+                        {(r.status === 'moved' || r.status === 'good_fit') && <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-100">From lead screening · Good fit</span>}
                         <span className="text-xs text-slate-500">{[r.phone, r.subject, r.added_at && `Added ${formatDay(r.added_at)}`, costs?.per_person?.[r.id] && `${costs.per_person[r.id].calls} ${costs.per_person[r.id].calls === 1 ? 'call' : 'calls'} · ₹${costs.per_person[r.id].spent_inr.toLocaleString('en-IN')}`].filter(Boolean).join(' · ')}</span>
                         {r.status === 'moved' && <RegistrationBadges person={registrations?.people?.[r.id]} />}
                       </div>
                       {r.reason && <p className="text-sm text-slate-700 mt-0.5">{r.reason}</p>}
+                      {r.evidence && <p className="text-xs text-slate-600 mt-0.5 border-l-2 border-amber-300 pl-2">From the call: {r.evidence}</p>}
                       {r.summary && <p className="text-xs text-slate-500 mt-0.5 line-clamp-2">{r.summary}</p>}
                       {r.answers && r.answers.length > 0 && (
                         <details className="mt-1 text-xs text-slate-600">
@@ -365,9 +392,18 @@ export default function LeadListPage() {
                         </details>
                       )}
                     </div>
+                    {r.status === 'needs_look' && (
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button type="button" onClick={() => void bulk('to_good_fit', {}, [r.id])} disabled={!!busy} className={buttonClass('primary', 'sm')}><Sparkles className="w-4 h-4" /> Move in</button>
+                        <button type="button" onClick={() => void bulk('set_aside', {}, [r.id])} disabled={!!busy} className={buttonClass('secondary', 'sm')}><UserX className="w-4 h-4" /> Set aside</button>
+                      </div>
+                    )}
                   </li>
                 ))}
-              </ul>
+                    </ul>
+                  </div>
+                ))}
+              </div>
             )}
             {rows.length > 300 && <p className="px-4 py-3 text-xs text-slate-500 border-t border-slate-100">Showing 300 of {rows.length}. Download the list for everyone.</p>}
           </section>

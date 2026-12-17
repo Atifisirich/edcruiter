@@ -3,6 +3,7 @@ import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import Navbar from "@/components/shared/Navbar";
 import Footer from "@/components/shared/Footer";
+import PwaRegister from "@/components/shared/PwaRegister";
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -24,6 +25,7 @@ export default function RootLayout({
   return (
     <html lang="en">
       <body className={`${plusJakarta.className} min-h-screen antialiased flex flex-col bg-[#f8fafc] text-slate-900 selection:bg-indigo-600 selection:text-white`}>
+        <PwaRegister />
         <Navbar />
         <main className="flex-1 w-full">
           {children}

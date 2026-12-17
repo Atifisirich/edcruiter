@@ -177,6 +177,10 @@ export interface Registration {
   whatsapp_ok: boolean;
   /** Taken out of the fair by the owner after a report. */
   blocked: boolean;
+  /** The code on the teacher's QR pass. Made when first asked for. */
+  checkin_code?: string;
+  /** When fair staff scanned the pass at the venue. Empty until then. */
+  checked_in_at?: string | null;
   created_at: string;
 }
 
@@ -193,6 +197,10 @@ export interface FairApplication {
   vacancy_title: string;
   decision: Decision;
   note: string;
+  /** When the school spoke to this teacher (set when the queue entry is finished, or by hand). */
+  interviewed_at?: string | null;
+  /** The school's own candidate made from this application after the fair, so it is never added twice. */
+  candidate_id?: string | null;
   created_at: string;
 }
 
@@ -268,6 +276,8 @@ export interface QueueEntry {
   joined_at: string;
   called_at: string | null;
   room: number;
+  /** The number the teacher is told when joining: 1, 2, 3 ... for this desk. */
+  ticket?: number;
 }
 
 export interface ChatMessage {

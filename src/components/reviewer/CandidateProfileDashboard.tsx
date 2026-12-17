@@ -2,8 +2,9 @@
 
 import OfferTermsCard from './OfferTermsCard';
 import React, { useEffect, useRef, useState } from 'react';
-import { copyApplicationMessage } from '@/components/admin/copyApplication';
+import SendTestLinkModal from '@/components/admin/SendTestLinkModal';
 import Link from 'next/link';
+import { isUnresolvedSubject } from '@/lib/subjectCatalog';
 import {
   ArrowLeft, Check, CheckCircle2, ClipboardList, Clock, Copy, ExternalLink, FileText,
   Flag, Loader2, MessageCircle, MessageSquareQuote, Mic, Printer, ShieldAlert, ShieldCheck, Sparkles, StickyNote, UserRound, Video, X
@@ -11,10 +12,10 @@ import {
 import { AiInterview, Candidate, EvaluationRecord, ProctoringEvent, StageAttempt, StageResult } from '@/lib/types';
 import { SLOKA_DEFAULT_STAGES } from '@/lib/defaultData';
 import PolicyAnswersPanel from '@/components/reviewer/PolicyAnswersPanel';
-import { formatDay } from '@/lib/dates';
 import { ageFromDob } from '@/lib/age';
 import { describeEducation } from '@/lib/teacherProfile';
 import { candidateState } from '@/lib/candidateProgress';
+import { formatDay } from '@/lib/dates';
 import { MAX_ATTEMPTS } from '@/lib/stageAttempts';
 import HiringDecision from './HiringDecision';
 import RoundReviewCard from './RoundReviewCard';
@@ -98,7 +99,7 @@ export default function CandidateProfileDashboard({
   const [evaluations, setEvaluations] = useState<EvaluationRecord[]>([]);
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
   const loading = loadedFor !== candidateId;
-  const [copiedLink, setCopiedLink] = useState(false);
+  const [sendingLink, setSendingLink] = useState(false);
   const [attempts, setAttempts] = useState<StageAttempt[]>([]);
   const [interview, setInterview] = useState<AiInterview | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -152,15 +153,8 @@ export default function CandidateProfileDashboard({
 
   if (!isOpen && layout !== 'page') return null;
 
-  const handleCopyTestLink = async () => {
-    try {
-      await copyApplicationMessage(candidateId);
-      setCopiedLink(true);
-      setTimeout(() => setCopiedLink(false), 2500);
-    } catch {
-      /* the button simply does not change */
-    }
-  };
+  // Whoever sends the link chooses which test it is for.
+  const handleCopyTestLink = () => setSendingLink(true);
 
   // Each point once: the summary, the mismatches and the red flags used to repeat one another.
   const resumeReport = candidate?.resume_analysis ? cleanResumeReport(candidate.resume_analysis, { crossList: true }) : undefined;
@@ -332,7 +326,7 @@ export default function CandidateProfileDashboard({
             <div className="min-w-0">
               <h1 className="text-lg font-bold text-slate-900 truncate capitalize">{candidate?.name || 'Candidate report'}</h1>
               <p className="text-xs text-slate-500 truncate">
-                {candidate?.applied_subject || 'Subject pending'} · {candidate?.applied_segment || 'Segment pending'}
+                {candidate && !isUnresolvedSubject(candidate.applied_subject) ? candidate.applied_subject : 'Needs subject'} · {candidate?.applied_segment || 'Segment pending'}
                 {candidate?.invite_code ? <> · ID <span className="font-mono text-slate-700" title="The ID in the candidate's invite message. The candidate signs in with it if their link expires.">{candidate.invite_code}</span></> : null}
               </p>
               {candidate?.created_at && <p className="text-xs text-slate-400">Registered on {formatDay(candidate.created_at)}</p>}
@@ -345,11 +339,10 @@ export default function CandidateProfileDashboard({
             <button
               type="button"
               onClick={() => void handleCopyTestLink()}
-              title="Copies a message for the candidate: their sign-in link, and their application ID for if the link stops working"
+              title="Send or copy the test link, choosing which subject's test it is for"
               className="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-700 text-xs font-semibold flex items-center gap-1.5 cursor-pointer hover:bg-slate-50 print:hidden"
             >
-              {copiedLink ? <Check className="w-3.5 h-3.5 text-indigo-600" /> : <Copy className="w-3.5 h-3.5" />}
-              {copiedLink ? 'Message copied' : 'Copy sign-in message'}
+              <Copy className="w-3.5 h-3.5" /> Send test link
             </button>
             {candidate?.phone && (
               <Link
@@ -863,6 +856,14 @@ export default function CandidateProfileDashboard({
           </>
         )}
       </div>
+      {sendingLink && candidate && (
+        <SendTestLinkModal
+          schoolId={candidate.school_id}
+          candidate={{ id: candidate.id, name: candidate.name, phone: candidate.phone, applied_subject: candidate.applied_subject, applied_segment: candidate.applied_segment }}
+          onClose={() => setSendingLink(false)}
+          onSaved={() => { void fetch(`/api/candidates/${candidate.id}`).then((r) => (r.ok ? r.json() : null)).then((d) => { if (d?.candidate) setCandidate(d.candidate); }); }}
+        />
+      )}
     </div>
   );
 }

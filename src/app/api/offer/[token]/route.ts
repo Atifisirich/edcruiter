@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { checkRateLimit } from '@/lib/rateLimit';
+import { cancelOpenInterviews } from '@/lib/withdrawal';
 import {
   acceptOffer,
   declineOffer,
@@ -117,6 +118,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ tok
     });
   }
 
+  if (action === 'decline') cancelOpenInterviews(c.school_id, c.id, 'the teacher', 'the teacher declined the offer');
 
   return NextResponse.json({ success: true, offer: view(saved) });
 }

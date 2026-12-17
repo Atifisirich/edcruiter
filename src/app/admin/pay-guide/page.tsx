@@ -1,17 +1,20 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { digitsOnly } from '@/lib/salary';
-import { AlertCircle, Check, CheckCircle2, ChevronRight, Copy, Loader2, MapPin, Pencil, Plus, Sparkles, Table2, Trash2, UploadCloud, Wallet, X } from 'lucide-react';
+import { AlertCircle, Check, CheckCircle2, ChevronRight, Copy, Download, Loader2, MapPin, Pencil, Plus, Sparkles, Table2, Trash2, UploadCloud, Wallet, X } from 'lucide-react';
 import { useAdmin } from '@/components/admin/adminContext';
 import { Badge, Card, CardHeader, EmptyState, PageHeader, SaveBar, buttonClass, selectClass } from '@/components/admin/ui';
 import JobEditor, { type Person } from '@/components/admin/payguide/JobEditor';
 import PayGuideImport from '@/components/admin/payguide/PayGuideImport';
+import PayTable from '@/components/admin/payguide/PayTable';
+import TableBuilder from '@/components/admin/payguide/TableBuilder';
+import { type Band } from '@/lib/payGuideBands';
+import { downloadCurrent } from '@/lib/payGuideSheet';
 import { combineRoles } from '@/lib/payGuideImport';
 import { canViewAll } from '@/lib/permissions';
 import { gradeSummary, type PotState } from '@/lib/payGuide';
 import {
-  blankRole, copyRole, displayName, fromServer, isComplete, levelLabel, payRangeText, problemsOf, setUsual, sharesLevels, toServer, typicalRoles, type EditRole,
+  blankRole, copyRole, displayName, fromServer, isComplete, payRangeText, problemsOf, sharesLevels, toServer, typicalRoles, type EditRole,
 } from '@/lib/payGuideEdit';
 import type { FinalOffer, PayGuide } from '@/lib/types';
 
@@ -62,6 +65,9 @@ export default function PayGuidePage() {
   const [loadError, setLoadError] = useState('');
   const [answering, setAnswering] = useState('');
   const [importing, setImporting] = useState(false);
+  const [building, setBuilding] = useState(false);
+  const [payBands, setPayBands] = useState<Band[] | null>(null);
+  const [yearly, setYearly] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -80,6 +86,7 @@ export default function PayGuidePage() {
       setBranches(data.branches ?? []);
       setPeople(data.people ?? []);
       setPots(data.pots ?? {});
+      setPayBands(data.pay_bands ?? null);
       setPending(data.pending ?? []);
       setDirty(false);
       setEditing(null);
@@ -133,6 +140,17 @@ export default function PayGuidePage() {
     setEditing(null);
     toast(`Brought in ${imported.length} ${imported.length === 1 ? 'job' : 'jobs'}. Check them, then press Save the Pay Guide.`, 'success');
   };
+  const applyTable = (built: EditRole[], bands: Band[], cleared: number) => {
+    if (!roles) return;
+    const inScope = (r: EditRole) => (multi ? r.branch === current : true);
+    change([...roles.filter((r) => !inScope(r)), ...built]);
+    setPayBands(bands);
+    setBuilding(false);
+    setView('table');
+    setEditing(null);
+    toast(`Built a table of ${built.length} ${built.length === 1 ? 'job' : 'jobs'} by ${bands.length} ${bands.length === 1 ? 'band' : 'bands'}.${cleared ? ` ${cleared} filled-in ${cleared === 1 ? 'amount' : 'amounts'} no longer matched a band and ${cleared === 1 ? 'was' : 'were'} cleared.` : ''} Fill in the pay, then press Save the Pay Guide.`, 'success');
+  };
+  const branchNameOf = (id: string) => branches.find((b) => b.id === id)?.name ?? 'All';
   const copyFrom = (branch: string) => {
     if (!roles) return;
     const source = roles.filter((r) => r.branch === branch);
@@ -174,7 +192,7 @@ export default function PayGuidePage() {
       const res = await fetch(`/api/pay-guide?school_id=${encodeURIComponent(schoolId)}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ guide: { roles: roles.map(toServer), campus_deciders: campusDeciders } }),
+        body: JSON.stringify({ guide: { roles: roles.map(toServer), campus_deciders: campusDeciders }, ...(payBands ? { pay_bands: payBands } : {}) }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setError(data.error || 'Could not save the Pay Guide.'); return; }
@@ -313,6 +331,7 @@ export default function PayGuidePage() {
                 action={
                   <div className="flex flex-wrap justify-center gap-2">
                     <button type="button" onClick={() => setImporting(true)} className={buttonClass('primary')}><UploadCloud className="w-4 h-4" /> Bring in my pay sheet (Excel or PDF)</button>
+                    <button type="button" onClick={() => setBuilding(true)} className={buttonClass('secondary')}><Table2 className="w-4 h-4" /> Build a pay table</button>
                     <button type="button" onClick={startWithUsual} className={buttonClass('secondary')}><Sparkles className="w-4 h-4" /> Start with the usual stages</button>
                     <button type="button" onClick={addJob} className={buttonClass('secondary')}><Plus className="w-4 h-4" /> Add one job myself</button>
                     {multi && otherCampuses.map((b) => (
@@ -338,46 +357,15 @@ export default function PayGuidePage() {
                 {view === 'table' ? (
                   sharesLevels(jobs) ? (
                     <div className="space-y-3">
-                      <p className="text-sm text-slate-600">Type the <strong>usual pay a month</strong> for each job and level. We fill in a lowest and highest around it. Open a job to change those or to add extras.</p>
-                      <div className="overflow-x-auto rounded-2xl border border-slate-200">
-                        <table className="w-full text-sm">
-                          <thead>
-                            <tr className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
-                              <th className="py-2.5 px-3 font-semibold">Job</th>
-                              {jobs[0].tiers.map((t, i) => <th key={i} className="py-2.5 px-3 font-semibold whitespace-nowrap">{levelLabel(t)}</th>)}
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100">
-                            {jobs.map((r) => (
-                              <tr key={r.key}>
-                                <td className="py-2.5 px-3 min-w-[12rem]">
-                                  <button type="button" onClick={() => { setView('jobs'); setEditing(r.key); }} className="text-left cursor-pointer">
-                                    <span className="block font-semibold text-slate-900">{displayName(r)}</span>
-                                    <span className="block text-xs text-slate-500">{gradeSummary(r.grades)}</span>
-                                  </button>
-                                </td>
-                                {r.tiers.map((t, i) => (
-                                  <td key={i} className="py-2 px-3">
-                                    <div className="relative">
-                                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs">₹</span>
-                                      <input
-                                        type="text"
-                                        inputMode="numeric"
-                                        pattern="[0-9]*"
-                                        value={t.ideal}
-                                        onChange={(e) => update(r.key, { ...r, tiers: r.tiers.map((x, at) => (at === i ? setUsual(x, digitsOnly(e.target.value)) : x)) })}
-                                        aria-label={`${displayName(r)}, ${levelLabel(t)}, usual pay a month`}
-                                        placeholder="Pay"
-                                        className="w-28 pl-6 pr-2 py-2 rounded-lg border border-slate-300 bg-white text-sm tabular-nums focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100"
-                                      />
-                                    </div>
-                                  </td>
-                                ))}
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <div role="group" aria-label="Show pay as" className="inline-flex rounded-xl bg-slate-100 p-1">
+                          {([[false, 'Monthly'], [true, 'Yearly']] as const).map(([v, label]) => (
+                            <button key={label} type="button" aria-pressed={yearly === v} onClick={() => setYearly(v)} className={`px-3 py-1 rounded-lg text-sm font-semibold cursor-pointer ${yearly === v ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-600'}`}>{label}</button>
+                          ))}
+                        </div>
+                        <span className="text-xs text-slate-500">Yearly is only how it is shown. The Pay Guide keeps a month.</span>
                       </div>
+                      <PayTable jobs={jobs} yearly={yearly} onChange={(next) => update(next.key, next)} onOpenJob={(key) => { setView('jobs'); setEditing(key); }} />
                     </div>
                   ) : (
                     <p className="text-sm text-slate-600 rounded-xl bg-slate-50 border border-slate-200 p-4">The quick table needs every job to use the same levels of experience. Some of these were changed, so open each job to edit it.</p>
@@ -439,6 +427,8 @@ export default function PayGuidePage() {
                 <div className="flex flex-wrap gap-2">
                   <button type="button" onClick={addJob} className={buttonClass('secondary', 'sm')}><Plus className="w-4 h-4" /> Add another job</button>
                   <button type="button" onClick={() => setImporting(true)} className={buttonClass('secondary', 'sm')}><UploadCloud className="w-4 h-4" /> Bring in a pay sheet</button>
+                  <button type="button" onClick={() => setBuilding(true)} className={buttonClass('secondary', 'sm')}><Table2 className="w-4 h-4" /> Build table</button>
+                  <button type="button" onClick={() => downloadCurrent(roles.filter((r) => (multi ? r.branch === current : true)), branchNameOf, { yearly, multiCampus: multi })} className={buttonClass('secondary', 'sm')}><Download className="w-4 h-4" /> Download current pay guide (Excel)</button>
                 </div>
               </div>
             )}
@@ -457,6 +447,19 @@ export default function PayGuidePage() {
 
           {error && <p role="alert" className="text-sm font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3">{error}</p>}
           <SaveBar onSave={() => void save()} saving={saving} dirty={dirty} label="Save the Pay Guide" />
+          {building && (
+            <TableBuilder
+              key={current}
+              jobs={jobs}
+              savedBands={payBands}
+              subjects={subjects}
+              campusId={multi ? current : ALL}
+              campusName={campusName}
+              multiCampus={multi}
+              onBuild={applyTable}
+              onClose={() => setBuilding(false)}
+            />
+          )}
           {importing && (
             <PayGuideImport
               schoolId={schoolId}

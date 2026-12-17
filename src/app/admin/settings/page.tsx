@@ -14,6 +14,7 @@ import ScreeningCallSettingsCard from '@/components/admin/ScreeningCallSettingsC
 import GoogleMeetCard from '@/components/admin/GoogleMeetCard';
 import NotRespondingRuleCard from '@/components/admin/NotRespondingRuleCard';
 import SchoolLogoCard from '@/components/admin/SchoolLogoCard';
+import { MODE_LABELS, modeOf, type BackgroundCheckMode } from '@/lib/backgroundCheck';
 import OfferEmailCard from '@/components/admin/OfferEmailCard';
 
 const BAND_STYLE: Record<ShortlistBand['tone'], { box: string; name: string }> = {
@@ -416,6 +417,19 @@ export default function SettingsPage() {
     }
   };
 
+  const [savingBg, setSavingBg] = useState(false);
+  const saveBackgroundMode = async (mode: BackgroundCheckMode) => {
+    setSavingBg(true);
+    try {
+      await save({ background_check_mode: mode });
+      toast('Background verification setting saved.', 'success');
+    } catch (e) {
+      toast(e instanceof Error ? e.message : 'Could not save.', 'error');
+    } finally {
+      setSavingBg(false);
+    }
+  };
+
   const saveRequirements = async (next: { require_bed?: boolean; require_masters?: boolean }) => {
     setSavingReq(true);
     try {
@@ -526,6 +540,22 @@ export default function SettingsPage() {
           ))}
         </div>
         <p className="mt-4 text-sm text-slate-500">This applies to CVs read from now on. Open a candidate and press re-analyse to read an earlier CV again.</p>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="Background verification"
+          description="HR ticks a checklist (identity, certificates, references, address, police verification if you want it) and records the teacher’s consent. Choose when it must be finished. Off by default."
+        />
+        <select
+          className={selectClass}
+          value={modeOf(school)}
+          disabled={savingBg}
+          onChange={(e) => void saveBackgroundMode(e.target.value as BackgroundCheckMode)}
+        >
+          {(Object.keys(MODE_LABELS) as BackgroundCheckMode[]).map((m) => <option key={m} value={m}>{MODE_LABELS[m]}</option>)}
+        </select>
+        <p className="mt-3 text-sm text-slate-400">Please confirm the wording and what you may check with your lawyer.</p>
       </Card>
 
       <Card>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { estimate, leadsCsv, listReport, phoneKey, verdictForCall } from './leadLists';
+import { estimate, leadsCsv, reachedStep, reasonHeading, listReport, phoneKey, verdictForCall } from './leadLists';
 import { cleanSetup, offLimits } from './leadSetup';
 import type { Candidate, ScreeningCheck } from './types';
 
@@ -98,5 +98,33 @@ describe('small helpers', () => {
   it('writes a spreadsheet that Excel cannot run formulas from', () => {
     const csv = leadsCsv([{ name: '=HYPERLINK("x")', phone: '98480', email: '', subject: 'Maths, Science', status: 'Set aside', reason: 'Not met: B.Ed', summary: 'Said "no"', called_at: '' }]);
     expect(csv.split('\r\n')[1]).toBe(`"'=HYPERLINK(""x"")",98480,,"Maths, Science",Set aside,Not met: B.Ed,"Said ""no""",`);
+  });
+});
+
+describe('need-a-look reasons', () => {
+  it('shows an unconfirmed preference instead of "not sure" when the AI was unsure overall', () => {
+    expect(verdictForCall(answered({ recommendation: 'maybe', checks: [must('met'), pref('unclear')] }), rules)).toMatchObject({ kind: 'needs_look', reason: { text: 'Preference not confirmed: 30 days or less' } });
+  });
+  it('an unclear must-have comes before a missed preference', () => {
+    expect(verdictForCall(answered({ recommendation: 'maybe', checks: [pref('not_met'), must('unclear')] }), rules)).toMatchObject({ reason: { text: 'Could not confirm: Has a B.Ed' } });
+  });
+  it('a good recommendation with only an unclear preference stays a good fit', () => {
+    expect(verdictForCall(answered({ checks: [must('met'), pref('unclear')] }), rules)).toEqual({ kind: 'good_fit' });
+  });
+  it('gives a plain heading and help line', () => {
+    expect(reasonHeading('Could not confirm: Has a B.Ed').help).toMatch(/could not hear a clear answer/);
+    expect(reasonHeading('Asked for a call-back').title).toMatch(/used up/);
+    expect(reasonHeading('Something else')).toEqual({ title: 'Something else', help: '' });
+  });
+});
+
+describe('registration steps', () => {
+  it('counts a stage as reaching every earlier step', () => {
+    expect(reachedStep('Link sent', 'link')).toBe(true);
+    expect(reachedStep('Link sent', 'registered')).toBe(false);
+    expect(reachedStep('Test started', 'registered')).toBe(true);
+    expect(reachedStep('Test completed', 'started')).toBe(true);
+    expect(reachedStep('Interview booked', 'completed')).toBe(true);
+    expect(reachedStep(undefined, 'link')).toBe(false);
   });
 });

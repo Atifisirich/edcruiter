@@ -4,13 +4,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
   Building2, Sparkles, Search, BookOpen, ArrowRight, Check,
-  MessageSquare, ExternalLink, Pencil, Trash2, Loader2, AlertTriangle, Flame
+  MessageSquare, ExternalLink, Pencil, Trash2, Loader2, AlertTriangle, Flame, Rocket
 } from 'lucide-react';
 import AIJobGeneratorModal from '@/components/admin/AIJobGeneratorModal';
 import EditVacancyModal from '@/components/admin/EditVacancyModal';
 import { useAdmin } from '@/components/admin/adminContext';
 import { PageHeader, buttonClass } from '@/components/admin/ui';
-import JobBoosts from '@/components/network/JobBoosts';
 import { SLOKA_SCHOOL_ID } from '@/lib/defaultData';
 import { canEdit, isHiringTeam } from '@/lib/permissions';
 import { inviteLength, MODE_LABEL, modeOf } from '@/lib/interviewMode';
@@ -208,14 +207,17 @@ export default function SchoolJobsPage() {
           description="Post a teaching vacancy. We write the job description and build the test for you."
           actions={
             canManage ? (
-              <button type="button" onClick={() => setModalOpen(true)} className={buttonClass('primary')}>
-                <Sparkles className="w-4 h-4" /> New vacancy
-              </button>
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <Link href="/admin/boost" className={buttonClass('secondary', 'sm')}>
+                  <Rocket className="w-4 h-4" /> Boost jobs on Edcruiter
+                </Link>
+                <button type="button" onClick={() => setModalOpen(true)} className={buttonClass('primary')}>
+                  <Sparkles className="w-4 h-4" /> New vacancy
+                </button>
+              </div>
             ) : undefined
           }
         />
-
-        {canManage && openJobs.length > 0 && <JobBoosts />}
 
         {/* Overview Stats Ribbon */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">

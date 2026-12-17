@@ -27,18 +27,21 @@ export default async function SchoolsPage() {
         <ul className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {schools.map((s) => (
             <li key={s.id}>
-              <Link href={`/schools/${s.id}`} className="flex gap-4 bg-white border border-slate-200 rounded-2xl p-5 hover:border-indigo-300 hover:shadow-sm h-full">
-                <div className="w-14 h-14 rounded-xl bg-indigo-50 flex items-center justify-center overflow-hidden shrink-0">
-                  {s.logo_url
-                    // eslint-disable-next-line @next/next/no-img-element
-                    ? <img src={s.logo_url} alt="" className="w-full h-full object-contain" />
-                    : <Building2 className="w-7 h-7 text-indigo-600" />}
-                </div>
-                <div className="min-w-0 space-y-1">
-                  <p className="font-bold text-slate-900 break-words">{s.name}</p>
-                  {s.tagline && <p className="text-sm text-slate-600 line-clamp-2">{s.tagline}</p>}
-                  {s.cities.length > 0 && <p className="text-xs text-slate-500 inline-flex items-center gap-1"><MapPin className="w-3.5 h-3.5" />{s.cities.join(', ')}</p>}
-                  <p className="text-sm font-semibold text-indigo-700">{s.open_jobs === 0 ? 'No open jobs right now' : `${s.open_jobs} open job${s.open_jobs === 1 ? '' : 's'}`}</p>
+              <Link href={`/schools/${s.id}`} className="flex flex-col bg-white border border-slate-200 rounded-2xl overflow-hidden hover:border-indigo-300 hover:shadow-sm h-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-indigo-600">
+                <div className="h-14 bg-gradient-to-br from-indigo-600 to-sky-500" aria-hidden="true" />
+                <div className="px-5 pb-5 flex gap-4">
+                  <div className="-mt-6 w-14 h-14 rounded-xl bg-white ring-1 ring-slate-200 border-2 border-white flex items-center justify-center overflow-hidden shrink-0">
+                    {s.logo_url
+                      // eslint-disable-next-line @next/next/no-img-element
+                      ? <img src={s.logo_url} alt="" className="w-full h-full object-contain" />
+                      : <Building2 className="w-7 h-7 text-indigo-600" aria-hidden="true" />}
+                  </div>
+                  <div className="min-w-0 space-y-1 pt-2">
+                    <p className="font-bold text-slate-900 break-words">{s.name}</p>
+                    {s.tagline && <p className="text-sm text-slate-600 line-clamp-2">{s.tagline}</p>}
+                    {s.cities.length > 0 && <p className="text-xs text-slate-500 inline-flex items-center gap-1"><MapPin className="w-3.5 h-3.5" aria-hidden="true" />{s.cities.join(', ')}</p>}
+                    <p className="text-sm font-semibold text-indigo-700">{s.open_jobs === 0 ? 'No open jobs right now' : `${s.open_jobs} open job${s.open_jobs === 1 ? '' : 's'}`}</p>
+                  </div>
                 </div>
               </Link>
             </li>

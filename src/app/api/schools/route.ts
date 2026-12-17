@@ -1,3 +1,4 @@
+import { parseMode } from '@/lib/backgroundCheck';
 import { parseRequirements } from '@/lib/hiringRequirements';
 import { NextRequest, NextResponse } from 'next/server';
 import { db } from '@/lib/db';
@@ -175,6 +176,7 @@ export async function PUT(req: NextRequest) {
       cleaned.hr_hourly_cost_inr = Number.isFinite(n) && n >= 50 && n <= 5000 ? n : undefined;
     }
     if ('not_responding_rule' in cleaned) cleaned.not_responding_rule = ruleOf(cleaned.not_responding_rule);
+    if ('background_check_mode' in cleaned) cleaned.background_check_mode = parseMode(cleaned.background_check_mode);
     if ('hiring_requirements' in cleaned) cleaned.hiring_requirements = parseRequirements(cleaned.hiring_requirements);
     // Team seats are the platform owner's to set (a school admin's attempt is
     // already stripped above). Whole numbers only, and at least one admin seat.

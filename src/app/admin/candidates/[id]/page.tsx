@@ -8,6 +8,7 @@ import CandidateProfileModal from '@/components/reviewer/CandidateProfileModal';
 import DeleteCandidatesDialog from '@/components/admin/DeleteCandidatesDialog';
 import ScreeningCallPanel from '@/components/admin/ScreeningCallPanel';
 import CandidateWorkspace from '@/components/admin/CandidateWorkspace';
+import BackgroundCheckPanel from '@/components/admin/BackgroundCheckPanel';
 import CandidateOnboardingPanel from '@/components/admin/CandidateOnboardingPanel';
 import AiInterviewPanel from '@/components/admin/AiInterviewPanel';
 import { useAdmin } from '@/components/admin/adminContext';
@@ -90,6 +91,7 @@ export default function CandidateReportPage() {
         renderInterview={candidate ? (onChange) => <AiInterviewPanel candidateId={candidate.id} candidateName={candidate.name} onChange={onChange} mode={candidate.interview_mode} onModeChange={async () => { await refresh(); if (!inMain) await loadSetAside(); }} /> : undefined}
       />
 
+      {candidate && <BackgroundCheckPanel candidateId={candidate.id} />}
       {candidate && <div className="mt-6"><CandidateOnboardingPanel candidate={candidate} /></div>}
       {candidate && <div className="mt-6"><CandidateWorkspace candidateId={candidate.id} candidateName={candidate.name} /></div>}
 

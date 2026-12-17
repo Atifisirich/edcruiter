@@ -2,6 +2,9 @@
 
 import CandidateScores from '@/components/candidate/CandidateScores';
 import AccountInvite from '@/components/teacherAccounts/AccountInvite';
+import AccountGate from '@/components/candidate/AccountGate';
+import { readAccountState, type AccountState } from '@/components/teacherAccounts/api';
+import { needsAccount } from '@/lib/teacherAccounts/accountGate';
 import { experienceChoices } from '@/lib/experience';
 import React, { useState, useEffect, useRef, use } from 'react';
 import Link from 'next/link';
@@ -33,6 +36,7 @@ import StructuredLessonPlanEditor from '@/components/candidate/StructuredLessonP
 import { resolveSubjectPacket, subjectBucket, segmentTier } from '@/lib/questionBank';
 import { enterFullscreen, inFullscreen } from '@/lib/fullscreen';
 import { pickActivePack, sameSubject } from '@/lib/subjectMatch';
+import { isUnresolvedSubject } from '@/lib/subjectCatalog';
 import { MIN_LESSON_WORDS, countWords } from '@/lib/testRules';
 
 // The Stage 1 subject/segment <select> options use exact-case canonical
@@ -109,9 +113,15 @@ export default function CandidateAssessmentPage({ params }: PageProps) {
   const [codeCopied, setCodeCopied] = useState(false);
   const [schoolName, setSchoolName] = useState<string>('');
   const [loadError, setLoadError] = useState<string | null>(null);
+  // Set when the person must create or sign in to their Edcruiter account before the test opens.
+  const [accountGate, setAccountGate] = useState<AccountState | null>(null);
   const [schoolSubjects, setSchoolSubjects] = useState<string[]>([]);
   const [schoolSegments, setSchoolSegments] = useState<string[]>([]);
-  const [packState, setPackState] = useState<'checking' | 'ready' | 'preparing' | 'failed'>('checking');
+  const [packState, setPackState] = useState<'checking' | 'ready' | 'preparing' | 'failed' | 'needs_subject' | 'missing'>('checking');
+  // The subjects this school has an active test for, and the grade levels of each: the teacher chooses from these.
+  const [subjectChoices, setSubjectChoices] = useState<{ subject: string; segments: string[] }[]>([]);
+  const [laterSubject, setLaterSubject] = useState('');
+  const [laterSubjectError, setLaterSubjectError] = useState('');
   // The subject and grades the test was last confirmed ready for.
   const [readyFor, setReadyFor] = useState('');
   const [packError, setPackError] = useState('');
@@ -217,6 +227,8 @@ export default function CandidateAssessmentPage({ params }: PageProps) {
         if (data.state === 'failed') {
           setPackState('failed');
           setPackError(data.error || '');
+        } else if (data.state === 'needs_subject' || data.state === 'missing') {
+          setPackState(data.state);
         } else {
           setPackState('preparing');
         }
@@ -373,12 +385,22 @@ export default function CandidateAssessmentPage({ params }: PageProps) {
         setSchoolPolicies(polData.policies || []);
         setSchoolName(cData.schoolName || '');
         setSchoolSubjects(cData.schoolSubjects || []);
+        setSubjectChoices(cData.subjectChoices || []);
         setSchoolSegments(cData.schoolSegments || []);
 
         setCandidate(cData.candidate);
         setStageResults(cData.stageResults || []);
         setPhotoUrl(cData.candidate.face_reference?.photo_url || '');
         setPhotoLocked(Array.isArray(cData.stageAttempts) && cData.stageAttempts.length > 0);
+
+        // Not yet in an account and nothing started: ask for the account first. If accounts
+        // are off or cannot be read, nobody is held back.
+        {
+          const started = (cData.stageResults?.length || 0) + (cData.stageAttempts?.length || 0);
+          const acct = await readAccountState();
+          const claim = acct?.enabled ? acct.claim : null;
+          setAccountGate(acct && claim && needsAccount(cData.candidate, claim.linked, started) ? acct : null);
+        }
 
         {
           const cur = salaryOf(cData.candidate, 'current');
@@ -409,7 +431,8 @@ export default function CandidateAssessmentPage({ params }: PageProps) {
           languages: cData.candidate.languages || [],
           notice_period: cData.candidate.notice_period || '',
           applied_segment: canonicalOption(cData.candidate.applied_segment, SEGMENT_OPTIONS),
-          applied_subject: canonicalOption(cData.candidate.applied_subject, SUBJECT_OPTIONS)
+          // "General" and "All subjects" are not subjects: the teacher chooses theirs.
+          applied_subject: isUnresolvedSubject(cData.candidate.applied_subject) ? '' : canonicalOption(cData.candidate.applied_subject, SUBJECT_OPTIONS)
         });
 
         if (cData.candidate.resume_url) setResumePdfUrl(cData.candidate.resume_url);
@@ -519,6 +542,7 @@ export default function CandidateAssessmentPage({ params }: PageProps) {
       if (!identityData.phone.trim()) return fail('Please provide your WhatsApp / Contact Phone number.');
       const dobIssue = dobProblem(identityData.dob);
       if (dobIssue) return fail(dobIssue);
+      if (isUnresolvedSubject(identityData.applied_subject)) return fail('Please choose the subject you teach.');
       if (!identityData.qualification) return fail('Please choose your highest qualification.');
       if (identityData.qualification === OTHER_QUALIFICATION && !otherQualification.trim()) {
         return fail('Please type your qualification.');
@@ -774,6 +798,19 @@ export default function CandidateAssessmentPage({ params }: PageProps) {
     );
   }
 
+  if (accountGate) {
+    return (
+      <AccountGate
+        state={accountGate}
+        name={candidate.name}
+        email={candidate.email || ''}
+        phone={candidate.phone || ''}
+        schoolName={schoolName}
+        onDone={() => setAccountGate(null)}
+      />
+    );
+  }
+
   const currentStageConfig = SLOKA_DEFAULT_STAGES.find(s => s.key === activeStageKey);
   const mcqAnswered = attemptContent?.mcqs ? attemptContent.mcqs.filter((q) => mcqAnswers[q.id]).length : 0;
   const mcqTotal = attemptContent?.mcqs ? attemptContent.mcqs.length : 0;
@@ -939,6 +976,34 @@ export default function CandidateAssessmentPage({ params }: PageProps) {
                 <Link href={`/interview/${candidate.id}`} className="px-5 py-3 rounded-2xl bg-white text-indigo-700 text-sm font-black">Start the interview</Link>
               </div>
             )}
+            {/* Sent a link before their subject was known, and already past stage 1: they choose it here. */}
+            {isUnresolvedSubject(candidate.applied_subject) && stageResults.some((r) => r.stage_key === 'identity_verification') && (
+              <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 space-y-2">
+                <p className="text-sm font-bold text-amber-950">Which subject do you teach?</p>
+                <p className="text-xs text-amber-900/80">Your test is set for your subject, so choose it before you start.</p>
+                <div className="flex flex-wrap gap-2">
+                  <select value={laterSubject} onChange={(e) => setLaterSubject(e.target.value)} className="p-2.5 rounded-xl border border-amber-200 bg-white text-sm font-semibold">
+                    <option value="">Choose your subject…</option>
+                    {subjectChoices.map((c) => <option key={c.subject} value={c.subject}>{c.subject}</option>)}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!laterSubject}
+                    onClick={async () => {
+                      const res = await fetch('/api/candidates/my-subject', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subject: laterSubject, segment: candidate.applied_segment }) });
+                      const d = await res.json().catch(() => ({}));
+                      if (!res.ok) { setLaterSubjectError(d.error || 'Could not save your subject.'); return; }
+                      setLaterSubjectError('');
+                      setCandidate((prev) => (prev ? { ...prev, applied_subject: d.subject, applied_segment: d.segment } : prev));
+                    }}
+                    className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-bold disabled:opacity-50"
+                  >
+                    Save my subject
+                  </button>
+                </div>
+                {laterSubjectError && <p role="alert" className="text-xs font-semibold text-rose-700">{laterSubjectError}</p>}
+              </div>
+            )}
             <StageHub
               doneKeys={stageResults.map((r) => r.stage_key)}
               candidateName={candidate.name || identityData.name}
@@ -966,6 +1031,7 @@ export default function CandidateAssessmentPage({ params }: PageProps) {
             faceReference={candidate.face_reference}
             // The school policy step uses no subject test, so it never waits for one.
             testReady={packReady || activeStageKey === 'hr_policy_briefing'}
+            testWait={packState === 'missing' ? 'Your school is confirming your test. Please check back soon.' : packState === 'needs_subject' ? 'Choose your subject in stage 1 first.' : undefined}
             starting={starting}
             startError={startError}
             onStart={() => beginStage(activeStageKey)}
@@ -1161,14 +1227,18 @@ export default function CandidateAssessmentPage({ params }: PageProps) {
                     onChange={e => setIdentityData({...identityData, applied_subject: e.target.value})}
                     className="w-full p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 font-bold focus:border-indigo-500 focus:outline-none"
                   >
+                    <option value="" disabled>Choose the subject you teach…</option>
                     {(() => {
-                      const base = schoolSubjects.length ? schoolSubjects : SUBJECT_OPTIONS;
-                      const list = identityData.applied_subject && !base.some((s) => sameSubject(s, identityData.applied_subject))
+                      // Only subjects the school has a test for: whatever is chosen here gets the right test.
+                      const own = schoolSubjects.filter((s) => !isUnresolvedSubject(s));
+                      const base = subjectChoices.length ? subjectChoices.map((c) => c.subject) : own.length ? own : SUBJECT_OPTIONS;
+                      const list = identityData.applied_subject && !isUnresolvedSubject(identityData.applied_subject) && !base.some((s) => sameSubject(s, identityData.applied_subject))
                         ? [identityData.applied_subject, ...base]
                         : base;
                       return list.map((s) => <option key={s} value={s}>{s}</option>);
                     })()}
                   </select>
+                  <p className="mt-1 text-xs text-slate-500">Your test is set for this subject, so choose the one you teach.</p>
                 </div>
 
                 <div>
@@ -1179,7 +1249,9 @@ export default function CandidateAssessmentPage({ params }: PageProps) {
                     className="w-full p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-900 focus:border-indigo-500 focus:outline-none"
                   >
                     {(() => {
-                      const base = schoolSegments.length ? schoolSegments : SEGMENT_OPTIONS;
+                      // The grade levels the school has a test for in the chosen subject, when it has any.
+                      const forSubject = subjectChoices.find((c) => sameSubject(c.subject, identityData.applied_subject))?.segments ?? [];
+                      const base = forSubject.length ? forSubject : schoolSegments.length ? schoolSegments : SEGMENT_OPTIONS;
                       const list = identityData.applied_segment && !base.includes(identityData.applied_segment)
                         ? [identityData.applied_segment, ...base]
                         : base;

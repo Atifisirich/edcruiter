@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
 
     const rows = getThread(ctx.schoolId, contact);
     candidate = candidate ?? candidateForContact(ctx.schoolId, contact, rows);
-    if (ctx.user.role !== 'FINAL_DECISION_MAKER') markChatRead(ctx.schoolId, contact);
+    if (ctx.user.role !== 'FINAL_DECISION_MAKER' && ctx.user.role !== 'INSTITUTE_HEAD') markChatRead(ctx.schoolId, contact);
 
     const templates = await listTemplates(school);
     const list = templates.ok ? templates.templates : undefined;

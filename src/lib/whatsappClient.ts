@@ -157,7 +157,7 @@ async function finishLogRow(row: WhatsAppMessageLog, result: GraphResult) {
 
 export type SendOutcome =
   | { ok: true; waMessageId: string }
-  | { ok: false; reason: 'no_consent' | 'rate_limited' | 'graph_error'; detail?: string };
+  | { ok: false; reason: 'no_consent' | 'rate_limited' | 'graph_error' | 'no_test'; detail?: string };
 
 /**
  * Sends a pre-approved template message. Gated on consent and on the

@@ -1,6 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useContext, useEffect, useState } from 'react';
+import { AdminContext } from '@/components/admin/adminContext';
+import { subjectListFor } from '@/lib/subjectCatalog';
 import {
   Sparkles, X, Check, Copy, Share2, Video, BookOpen, ShieldCheck,
   Building2, MessageSquare, ArrowRight, CheckCircle2, FileText, Send,
@@ -10,7 +12,7 @@ import { SLOKA_SCHOOL_ID } from '@/lib/defaultData';
 import GradePicker from '@/components/admin/GradePicker';
 import InterviewModePicker from '@/components/admin/InterviewModePicker';
 import type { InterviewMode } from '@/lib/types';
-import { CURRICULA, VACANCY_SUBJECTS, curriculumLabel } from '@/lib/subjects';
+import { CURRICULA, curriculumLabel } from '@/lib/subjects';
 import { digitsOnly } from '@/lib/salary';
 import { monthlyRange, salaryLabel } from '@/lib/vacancy';
 
@@ -24,6 +26,7 @@ type SchoolBranch = { id: string; name: string; code?: string; location?: string
 
 export default function AIJobGeneratorModal({ isOpen, onClose, onJobCreated }: AIJobGeneratorModalProps) {
   const [loading, setLoading] = useState(false);
+  const subjectList = subjectListFor(useContext(AdminContext)?.school?.subjects);
   const [activeTab, setActiveTab] = useState<'form' | 'result'>('form');
   const [resultSubTab, setResultSubTab] = useState<'jd' | 'rubric' | 'whatsapp'>('jd');
   const [copiedText, setCopiedText] = useState(false);
@@ -177,7 +180,7 @@ export default function AIJobGeneratorModal({ isOpen, onClose, onJobCreated }: A
                   <label className="block space-y-1.5">
                     <span className="text-xs font-bold text-slate-700">Subject *</span>
                     <select value={formData.subject} onChange={e => setFormData({ ...formData, subject: e.target.value })} className="w-full px-3 py-2.5 rounded-xl border border-slate-300 bg-white text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-100">
-                      {VACANCY_SUBJECTS.map((s) => (<option key={s} value={s}>{s}</option>))}
+                      {subjectList.map((s) => (<option key={s} value={s}>{s}</option>))}
                     </select>
                   </label>
                 </div>

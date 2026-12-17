@@ -26,6 +26,7 @@ vi.mock('next/server', async () => {
   return { ...actual, after: (work: () => unknown) => void pending.push(Promise.resolve(work())) };
 });
 vi.mock('../ensurePack', () => ({ warmPack: async () => undefined }));
+vi.mock('../testGate', () => ({ notifyIfNoTest: () => undefined }));
 vi.mock('../assessmentInvite', () => ({ sendApplicationLinks: async () => undefined, sendAssessmentInvite: async () => ({ ok: false }) }));
 vi.mock('../auth', async () => {
   const actual = await vi.importActual<typeof import('../auth')>('../auth');

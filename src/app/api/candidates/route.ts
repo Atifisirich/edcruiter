@@ -2,9 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { after } from '@/lib/background';
 import { screeningSettingsOf } from '@/lib/screeningCall';
 import { autoCallNewApplicant } from '@/lib/screeningCallService';
-import { warmPack } from '@/lib/ensurePack';
+import { notifyIfNoTest } from '@/lib/testGate';
+import { schoolSubject } from '@/lib/subjectAssign';
 import { sendApplicationLinks, sendAssessmentInvite } from '@/lib/assessmentInvite';
 import { db } from '@/lib/db';
+import { maybeAutoAssign } from '@/lib/autoAssign';
 import { invitedInterview } from '@/lib/aiInterview';
 import { cleanMode } from '@/lib/interviewMode';
 import { Candidate } from '@/lib/types';
@@ -19,6 +21,8 @@ import { reachOf } from '@/lib/notResponding';
 import { salaryUpdates } from '@/lib/salary';
 import { linkJobBoardApplication } from '@/lib/teacherAccounts/service';
 import { repairFalseZeroScores } from '@/lib/scoreRepair';
+import { sourceByToken } from '@/lib/leadSourceStore';
+import { kindOf } from '@/lib/leadSources';
 
 /** Loosely-typed row shape a bulk-import spreadsheet row may arrive as. */
 type BulkImportRow = Partial<Candidate> & { school_id?: string };
@@ -137,7 +141,9 @@ export async function POST(req: NextRequest) {
           // the assessment pipeline at all, so a real (if generic) value
           // here is a routing decision, not a fabricated biography.
           applied_segment: item.applied_segment || 'Secondary (Grades 9-10)',
-          applied_subject: item.applied_subject || 'General',
+          // Never "General": no subject yet means the teacher (or HR) chooses one before any test is sent.
+          applied_subject: schoolSubject(ctx.schoolId, item.applied_subject),
+          ...(schoolSubject(ctx.schoolId, item.applied_subject) ? {} : { needs_subject: true }),
           target_branch_id: item.target_branch_id || ctx.user.branch_id || 'branch_manneguda',
           video_intro_url: item.video_intro_url || '',
           reading_passage_text: item.reading_passage_text,
@@ -162,6 +168,7 @@ export async function POST(req: NextRequest) {
           granted_at: new Date().toISOString()
         });
         createdList.push(newCand);
+        maybeAutoAssign(ctx.schoolId, newCand.id);
       }
 
       auditAsStaff(ctx, ctx.schoolId, {
@@ -170,13 +177,10 @@ export async function POST(req: NextRequest) {
         details: 'Imported via spreadsheet with school-attested contact permission.'
       });
 
-      // Write each subject's test now, so it is ready when the candidates open their links.
-      const wanted = new Map<string, { subject: string; segment: string }>();
-      createdList.forEach((c) => wanted.set(`${c.applied_subject}|${c.applied_segment}`, { subject: c.applied_subject, segment: c.applied_segment }));
-      const schoolForWarm = ctx.schoolId;
-      after(async () => {
-        for (const w of wanted.values()) await warmPack(schoolForWarm, w.subject, w.segment);
-      });
+      // A subject with no active test is flagged to the hiring team, once for each subject. Nothing is written for them.
+      const wanted = new Map<string, (typeof createdList)[number]>();
+      createdList.forEach((c) => wanted.set(`${c.applied_subject}|${c.applied_segment}`, c));
+      after(() => { for (const c of wanted.values()) notifyIfNoTest(c); });
 
       return NextResponse.json({ success: true, count: createdList.length, skipped, candidates: createdList }, { status: 201 });
     }
@@ -242,7 +246,8 @@ export async function POST(req: NextRequest) {
 
     // Subject (any subject, including one typed under "Other"), boards and
     // degrees are checked here, so a hand-made request cannot store junk.
-    const applied_subject = cleanSubject(requestedSubject);
+    // Resolved against the school's own list after the school is known (below).
+    const subjectAsked = cleanSubject(requestedSubject);
     const boards_taught = cleanBoards(requestedBoards);
     const education = cleanEducation(requestedEducation);
     // The older one-line qualification stays filled, so older screens and the
@@ -256,7 +261,7 @@ export async function POST(req: NextRequest) {
     });
     if (!salary.ok) return NextResponse.json({ error: salary.error }, { status: 400 });
 
-    if (!name || !email || !applied_subject || !applied_segment) {
+    if (!name || !email || !applied_segment) {
       return NextResponse.json({ error: 'Name, email, subject and segment are required' }, { status: 400 });
     }
 
@@ -274,6 +279,14 @@ export async function POST(req: NextRequest) {
     // — otherwise applicants (and their personal data) pile up against a school
     // nobody is reviewing, or one that does not exist at all.
     assertSchoolActive(school_id);
+
+    // A real subject from the school's list is required: never "General", "Not stated" or blank.
+    const applied_subject = schoolSubject(school_id, subjectAsked);
+    if (!applied_subject) {
+      return NextResponse.json({ error: 'Choose the subject you teach from the list. "General" and "All subjects" are not subjects.', code: 'subject_required' }, { status: 400 });
+    }
+    // Other subjects they can teach (chosen on a general vacancy), each one of the school's subjects.
+    const other_subjects = [...new Set((Array.isArray(body.other_subjects) ? body.other_subjects : []).map((s: unknown) => schoolSubject(school_id, s)).filter((s: string) => s && s !== applied_subject))].slice(0, 6) as string[];
 
     // The vacancy they applied through, kept only if it really is one of this school's.
     const vacancy = typeof requestedJobId === 'string' ? db.getJobById(requestedJobId) : undefined;
@@ -309,6 +322,7 @@ export async function POST(req: NextRequest) {
       applied_segment,
       ...(applied_grades.length ? { applied_grades } : {}),
       applied_subject,
+      ...(other_subjects.length ? { other_subjects } : {}),
       ...(boards_taught.length ? { boards_taught } : {}),
       ...(education ? { education } : {}),
       target_branch_id: target_branch_id || staffCtx?.user.branch_id || undefined,
@@ -330,10 +344,18 @@ export async function POST(req: NextRequest) {
     const autoCall = screeningSettingsOf(callSchool).auto_call_on_apply;
     if (autoCall && !staffCtx) newCandidate.call_after_details = 'waiting';
 
+    // A tracked apply link (?src=) says where an online applicant came from; only that school's own links count.
+    const tracked = !staffCtx ? sourceByToken(body.src) : null;
+    if (tracked && tracked.school_id === school_id) {
+      newCandidate.source = kindOf(tracked.kind).source;
+      newCandidate.source_label = tracked.name;
+    }
+
     db.createCandidate(newCandidate);
+    maybeAutoAssign(newCandidate.school_id, newCandidate.id);
     // A signed-in teacher's own application goes into their account. It never fails the application.
     if (!staffCtx) await linkJobBoardApplication(req, newCandidate);
-    after(() => warmPack(newCandidate.school_id, newCandidate.applied_subject, newCandidate.applied_segment));
+    after(() => notifyIfNoTest(newCandidate));
     // Someone the school added by hand has no apply step to wait for.
     if (autoCall && staffCtx) {
       const appUrl = process.env.NEXT_PUBLIC_APP_URL || new URL(req.url).origin;

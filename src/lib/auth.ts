@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { headers } from 'next/headers';
 import { db } from './db';
 import { getCandidateSession, getSessionUser, getViewAsRole } from './session';
 import { User, UserRole } from './types';
@@ -147,7 +148,9 @@ export async function requireStaff(options?: {
 
   // A route for the platform owner stays open to them while they preview a school as another role.
   const ownerRoute = ctx.isSuperAdmin && !!options?.anyOf?.includes('SUPER_ADMIN');
-  if (!ownerRoute && !roleAllowed(ctx.role, options)) {
+  // The principal is let in by managementView for reads only, so the request method is needed (set by proxy.ts).
+  const method = ctx.role === 'INSTITUTE_HEAD' && options?.managementView ? ((await headers()).get('x-edc-method') ?? undefined) : undefined;
+  if (!ownerRoute && !roleAllowed(ctx.role, options, method)) {
     throw new AuthError(denialReason(ctx.role, options?.capability), 403, ctx.role === 'FINAL_DECISION_MAKER' ? options?.capability : undefined);
   }
 
@@ -159,10 +162,12 @@ export async function requireStaff(options?: {
  * may do whatever a school admin may, so a rule that lets the school admin in
  * lets the super admin in too.
  */
-export function roleAllowed(role: UserRole, options?: { minRole?: UserRole; anyOf?: UserRole[]; managementView?: boolean }): boolean {
+export function roleAllowed(role: UserRole, options?: { minRole?: UserRole; anyOf?: UserRole[]; managementView?: boolean }, method?: string): boolean {
   // Management sees everything the school does. A route that only reads passes managementView;
   // routes that change or delete anything never do, so management cannot.
   if (options?.managementView && role === 'FINAL_DECISION_MAKER') return true;
+  // The principal (institute head) gets the same view, but only to look: reads, never a write.
+  if (options?.managementView && role === 'INSTITUTE_HEAD' && (method === 'GET' || method === 'HEAD')) return true;
   const anyOf = options?.anyOf?.includes('SCHOOL_ADMIN') ? [...options.anyOf, 'SUPER_ADMIN' as UserRole] : options?.anyOf;
   if (anyOf && !anyOf.includes(role)) return false;
   if (options?.minRole && ROLE_RANK[role] < ROLE_RANK[options.minRole]) return false;

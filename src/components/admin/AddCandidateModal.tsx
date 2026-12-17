@@ -223,7 +223,7 @@ export default function AddCandidateModal({ isOpen, onClose }: { isOpen: boolean
     }
     const subject = form.applied_subject === OTHER ? form.subject_other.trim() : form.applied_subject;
     if (!subject) {
-      toast('Choose a subject, or type it in under Other.', 'error');
+      toast('Choose the subject from the list.', 'error');
       return;
     }
     if (grades.length === 0) {
@@ -406,7 +406,6 @@ export default function AddCandidateModal({ isOpen, onClose }: { isOpen: boolean
                       {g.subjects.map((s) => <option key={s} value={s}>{s}</option>)}
                     </optgroup>
                   ))}
-                  <option value={OTHER}>Other (type it in)</option>
                 </select>
               </Field>
               {form.applied_subject === OTHER && (

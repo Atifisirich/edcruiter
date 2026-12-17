@@ -124,6 +124,7 @@ export default function SuperAdminPage() {
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [teacherStats, setTeacherStats] = useState<{ total: number; last_7_days: number; last_30_days: number } | null>(null);
 
   // New School Form State
   const [newSchoolName, setNewSchoolName] = useState('');
@@ -147,6 +148,8 @@ export default function SuperAdminPage() {
       if (schData.schools) setSchools(schData.schools);
       if (auditData.auditLogs) setAuditLogs(auditData.auditLogs);
       if (delData.requests) setDeletionRequests(delData.requests);
+      // Not part of the main load: if it fails the card is simply left out.
+      fetch('/api/superadmin/teacher-accounts').then((r) => (r.ok ? r.json() : null)).then((d) => setTeacherStats(d?.stats ?? null)).catch(() => {});
     } catch (err) {
       console.error(err);
     } finally {
@@ -295,6 +298,20 @@ export default function SuperAdminPage() {
           </p>
         </div>
       </div>
+
+      {teacherStats && (
+        <div className="glass-card rounded-3xl p-4 sm:p-6 border border-slate-200/80 shadow-sm">
+          <h2 className="text-sm font-extrabold text-slate-900 mb-3">Teacher accounts on Edcruiter</h2>
+          <div className="grid grid-cols-3 gap-3 text-center">
+            {([['Total', teacherStats.total], ['Created in the last 7 days', teacherStats.last_7_days], ['Created in the last 30 days', teacherStats.last_30_days]] as const).map(([label, n]) => (
+              <div key={label} className="rounded-2xl bg-white border border-slate-200 p-4">
+                <div className="text-2xl sm:text-3xl font-black font-mono text-indigo-600">{n}</div>
+                <div className="text-[11px] text-slate-500 font-medium mt-1">{label}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Onboard New School Tenant */}
       <div className="glass-card rounded-3xl p-4 sm:p-8 border border-slate-200/80 shadow-sm space-y-4">

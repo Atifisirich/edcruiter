@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { db } from '@/lib/db';
 import { auditAsStaff, authErrorResponse, requireSchoolAccess } from '@/lib/auth';
-import { INVITE_LINK_VALIDITY_SEC, signInLinkFor } from '@/lib/assessmentInvite';
+import { INVITE_LINK_VALIDITY_SEC, signInLinkFor, subjectWords } from '@/lib/assessmentInvite';
+import { linkBlockReason, notifyMissingTest } from '@/lib/testGate';
 import { applicationMessage } from '@/lib/candidateLink';
 import { appOrigin } from '@/lib/googleOAuth';
 
@@ -21,13 +22,20 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     const school = db.getSchoolById(ctx.schoolId);
     if (!candidate || !school) return NextResponse.json({ error: 'Candidate not found' }, { status: 404 });
 
+    // Never hand out a link to a test that does not exist.
+    const blocked = linkBlockReason(candidate);
+    if (blocked) {
+      notifyMissingTest(candidate.school_id, candidate.applied_subject, candidate.applied_segment, candidate.name);
+      return NextResponse.json({ error: blocked, code: 'no_test', subject: candidate.applied_subject, segment: candidate.applied_segment }, { status: 409 });
+    }
+
     const link = signInLinkFor(candidate);
     const loginUrl = `${appOrigin()}/candidate/login`;
     const validDays = Math.round(INVITE_LINK_VALIDITY_SEC / 86_400);
     const message = applicationMessage({
       firstName: candidate.name.split(' ')[0] || candidate.name,
       schoolName: school.name,
-      post: [candidate.applied_subject, 'teacher'].filter(Boolean).join(' '),
+      post: [subjectWords(candidate.applied_subject), 'teacher'].filter(Boolean).join(' '),
       link,
       applicationId: candidate.invite_code,
       validDays,

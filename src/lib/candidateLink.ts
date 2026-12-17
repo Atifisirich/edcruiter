@@ -40,7 +40,7 @@ export function applicationMessage(input: {
     `Hello ${input.firstName},`,
     `Here is how to continue your application to ${input.schoolName}${input.post ? ` for the ${input.post} post` : ''}.`,
     '',
-    `Tap this link. It opens your application straight away, with nothing to type. It works for ${input.validDays} days:`,
+    `Tap this link. It opens your application, where you create your free Edcruiter account in one step and then start your test. It works for ${input.validDays} days:`,
     input.link,
   ];
   // Only the one link: a second address here led people to the sign-in page.

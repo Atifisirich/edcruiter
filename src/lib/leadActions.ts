@@ -9,6 +9,8 @@
 import { db } from './db';
 import { invitedInterview } from './aiInterview';
 import { sendAssessmentInvite, sendInviteEmail } from './assessmentInvite';
+import { schoolSubject } from './subjectAssign';
+import { maybeAutoAssign } from './autoAssign';
 import { makeInviteCode } from './inviteCode';
 import { leadState, phoneKey } from './leadLists';
 import type { Candidate, LeadList } from './types';
@@ -55,7 +57,8 @@ export function importLeads(list: LeadList, rows: LeadRow[], branchId: string | 
     const seen = known.get(k);
     if (seen) { skipped.push({ name, phone, why: seen }); return; }
     known.set(k, 'twice in this file');
-    const subject = String(row.subject ?? '').trim().slice(0, 80);
+    // The sheet's subject in the school's own spelling ("maths" gives Mathematics), or none: it is chosen later, never "General".
+    const subject = schoolSubject(list.school_id, String(row.subject ?? '').trim().slice(0, 80));
     created.push({
       id: `cand_${now.getTime()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
       school_id: list.school_id,
@@ -72,12 +75,13 @@ export function importLeads(list: LeadList, rows: LeadRow[], branchId: string | 
       relocation_branches: [],
       languages: [],
       notice_period: '',
-      applied_subject: subject || 'General',
+      applied_subject: subject,
+      ...(subject ? {} : { needs_subject: true }),
       applied_segment: String(row.segment ?? '').trim().slice(0, 120) || 'Secondary (Grades 9-10)',
       target_branch_id: branchId || 'branch_manneguda',
       status: 'in_progress',
       current_stage_key: 'identity_verification',
-      invite_code: makeInviteCode(subject || 'General'),
+      invite_code: makeInviteCode(subject),
       lead: (() => { const answers = cleanAnswers(row.answers); const base = leadState(list.id, 'waiting', undefined, now); return answers.length ? { ...base, answers } : base; })(),
       created_at: iso,
       updated_at: iso,
@@ -103,11 +107,14 @@ export async function moveLead(candidate: Candidate, list: LeadList, opts: { inv
   const updates: Partial<Candidate> = {
     lead: { ...(candidate.lead ?? leadState(list.id, 'moved', undefined, now)), status: 'moved', moved_at: now.toISOString(), updated_at: now.toISOString(), reason: undefined, reason_key: undefined },
   };
+  // Remember where this person came from, so it shows in Candidates.
+  updates.source = 'lead_screening';
   if (list.interview_mode && list.interview_mode !== 'five_stage') {
     updates.interview_mode = list.interview_mode;
     updates.ai_interview = candidate.ai_interview ?? invitedInterview(candidate);
   }
   const moved = db.updateCandidate(candidate.school_id, candidate.id, updates) ?? candidate;
+  if (candidate.lead?.status !== 'moved') maybeAutoAssign(candidate.school_id, candidate.id);
   const channels: string[] = [];
   if (opts.invite && !opts.demo && school) {
     const wa = await sendAssessmentInvite(school, moved).catch(() => null);

@@ -13,6 +13,7 @@
 
 import { isAdmin, isHiringTeam } from './permissions';
 import { DEFAULT_ROUNDS, currentRound as nextRound, isSelected } from './reviewRounds';
+import { checkAvailableFrom, checkHoldReason, checkRejectReason } from './decisionReasons';
 import { acceptOffer, checkDeclineReason, declineUpdates, makeOfferToken } from './offerResponse';
 import type { Candidate, InterviewDecision, InterviewRound, ReviewRound, RoundResult, User } from './types';
 
@@ -20,6 +21,8 @@ export type DecisionAction =
   | 'shortlist'
   | 'hold'
   | 'reject'
+  | 'talent_pool'
+  | 'remove_from_pool'
   | 'reopen'
   | 'round_pass'
   | 'round_reject'
@@ -64,6 +67,13 @@ export interface DecisionInput {
   date?: string;
   /** 'candidate_declined': the reason picked from OFFER_DECLINE_REASONS. */
   reasonKey?: string;
+  /** 'talent_pool': the day they are available from, YYYY-MM-DD. */
+  availableFrom?: string;
+  /**
+   * Test steps the candidate has finished and the total (candidateProgress.stepsOf).
+   * Shortlisting before they are all done needs a reason. Left out: treated as finished.
+   */
+  steps?: { done: number; total: number };
 }
 
 export type DecisionOutcome =
@@ -100,10 +110,16 @@ export function decide(
     case 'shortlist': {
       if (closed) return { ok: false, error: 'This candidate is not moving forward. Reopen them first.' };
       if (c.status === 'hired' || c.selected_at) return { ok: false, error: 'This candidate is already selected.' };
+      const updates: Record<string, unknown> = { shortlist_status: 'shortlisted', status: 'passed', hold_reason: null, talent_pool: null };
+      const unfinished = input.steps && input.steps.done < input.steps.total;
+      if (unfinished) {
+        if (note.length < MIN_NOTE) return { ok: false, error: 'Please say why this candidate is shortlisted without finishing the test. Only your school sees it.' };
+        updates.shortlisted_direct = { reason: note, at: nowIso, by: { id: actor.id, name: actor.name }, stages_done: input.steps!.done };
+      }
       return {
         ok: true,
-        updates: { shortlist_status: 'shortlisted', status: 'passed' },
-        message: 'Shortlisted. They can now be scheduled for interviews.',
+        updates,
+        message: unfinished ? 'Shortlisted by HR – direct. They can now be scheduled for interviews.' : 'Shortlisted. They can now be scheduled for interviews.',
         declinesCandidate: false,
       };
     }
@@ -111,21 +127,52 @@ export function decide(
     case 'hold': {
       if (closed) return { ok: false, error: 'This candidate is not moving forward. Reopen them first.' };
       if (shortlisted) return { ok: false, error: 'This candidate is already shortlisted.' };
-      return { ok: true, updates: { shortlist_status: 'hold' }, message: 'Put on hold.', declinesCandidate: false };
+      const why = checkHoldReason(input.reasonKey, note);
+      if (!why.ok) return { ok: false, error: input.reasonKey ? why.error : 'Choose why this candidate is on hold, and add a comment.' };
+      return {
+        ok: true,
+        updates: { shortlist_status: 'hold', hold_reason: { key: why.key, text: why.text, at: nowIso, by: { id: actor.id, name: actor.name } } },
+        message: 'Put on hold.',
+        declinesCandidate: false,
+      };
+    }
+
+    case 'talent_pool': {
+      if (closed) return { ok: false, error: 'This candidate is not moving forward. Reopen them first.' };
+      if (c.status === 'hired' || c.selected_at) return { ok: false, error: 'This candidate is already selected.' };
+      if (c.talent_pool) return { ok: false, error: 'This candidate is already in the talent pool.' };
+      const when = checkAvailableFrom(input.availableFrom, nowIso);
+      if (!when.ok) return { ok: false, error: when.error };
+      if (note.length < MIN_NOTE) return { ok: false, error: 'Please write why you are keeping them for later. Only your school sees it.' };
+      return {
+        ok: true,
+        updates: { talent_pool: { available_from: when.date, reason: note, at: nowIso, by: { id: actor.id, name: actor.name } } },
+        message: 'Kept in the talent pool. You will be reminded when they are available.',
+        declinesCandidate: false,
+      };
+    }
+
+    case 'remove_from_pool': {
+      if (!c.talent_pool) return { ok: false, error: 'This candidate is not in the talent pool.' };
+      return { ok: true, updates: { talent_pool: null }, message: 'Back in the active list.', declinesCandidate: false };
     }
 
     case 'reject': {
       if (c.status === 'hired' || c.selected_at) return { ok: false, error: 'This candidate is already selected.' };
-      if (note.length < MIN_NOTE) return { ok: false, error: 'Please write a short reason. Only your school sees it.' };
+      const why = checkRejectReason(input.reasonKey, note);
+      if (!why.ok) return { ok: false, error: input.reasonKey ? why.error : 'Choose a reason for rejecting, and add a note. Only your school sees it.' };
       return {
         ok: true,
         updates: {
           status: 'rejected',
           shortlist_status: 'rejected',
           rejected_by_school_at: nowIso,
-          rejected_by_school_reason: note,
+          rejected_by_school_reason: why.text,
+          reject_reason_key: why.key,
+          hold_reason: null,
+          talent_pool: null,
         },
-        message: 'Marked as not moving forward.',
+        message: 'Rejected.',
         declinesCandidate: true,
       };
     }
@@ -139,6 +186,8 @@ export function decide(
           shortlist_status: 'pending',
           rejected_by_school_at: null,
           rejected_by_school_reason: null,
+          reject_reason_key: null,
+          hold_reason: null,
           rejected_by_candidate_at: null,
           rejected_by_candidate_reason: null,
           rejected_by_candidate_reason_key: null,

@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Check, KeyRound, X } from 'lucide-react';
 import { useAdmin } from '@/components/admin/adminContext';
 import { Badge, Card, CardHeader, EmptyState, PageHeader, buttonClass, inputClass, selectClass } from '@/components/admin/ui';
-import { isAdmin, isManagement } from '@/lib/permissions';
+import { isAdmin, seesEverything } from '@/lib/permissions';
 import type { AccessRequest } from '@/lib/types';
 import type { Capability } from '@/lib/capabilities';
 
@@ -60,7 +60,7 @@ export default function AccessRequestsPage() {
     }
   };
 
-  if (user && !isAdmin(user.role) && !isManagement(user.role)) {
+  if (user && !isAdmin(user.role) && !seesEverything(user.role)) {
     return <PageHeader title="Access requests" description="Only the school admin and management use this page." />;
   }
   const admin = !!user && isAdmin(user.role);

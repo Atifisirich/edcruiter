@@ -25,6 +25,7 @@ import { cleanBoards, cleanText } from '../teacherProfile';
 import type { Candidate } from '../types';
 import { TEACHER_COOKIE, teacherFromRequest } from './session';
 import { getTeacherStore } from './store';
+import { isUnresolvedSubject } from '../subjectCatalog';
 import { DuplicateTeacherError, type Teacher, type TeacherProfile, type TeacherStore } from './types';
 
 export const TERMS_VERSION = '2026-11-30';
@@ -123,7 +124,7 @@ function applicationStatus(c: Candidate): ApplicationStatus {
 function postOf(c: Candidate): string {
   const job = c.job_id ? db.getJobById(c.job_id) : undefined;
   if (job && job.school_id === c.school_id && job.title) return job.title;
-  if (!c.applied_subject || c.applied_subject === 'General') return 'Teaching post';
+  if (isUnresolvedSubject(c.applied_subject)) return 'Teaching post';
   return c.applied_segment ? `${c.applied_subject}, ${c.applied_segment}` : c.applied_subject;
 }
 
@@ -176,7 +177,7 @@ function profileFromCandidate(teacherId: string, c: Candidate): TeacherProfile {
   return {
     ...emptyProfile(teacherId),
     location: cleanText(c.current_location),
-    subjects: c.applied_subject && c.applied_subject !== 'General' ? listOf([c.applied_subject]) : [],
+    subjects: !isUnresolvedSubject(c.applied_subject) ? listOf([c.applied_subject]) : [],
     grades: cleanGrades(c.applied_grades),
     boards: cleanBoards(c.boards_taught),
     languages: listOf(c.languages),

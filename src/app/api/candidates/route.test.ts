@@ -12,6 +12,7 @@ vi.mock('@/lib/db', () => ({
     addAuditLog: () => undefined,
     getSchoolById: () => school,
     getJobById: (id: string) => vacancies[id],
+    getAssessmentPacksBySchool: () => [],
   },
 }));
 
@@ -27,6 +28,7 @@ vi.mock('@/lib/auth', async () => {
   };
 });
 vi.mock('@/lib/ensurePack', () => ({ warmPack: async () => undefined }));
+vi.mock('@/lib/testGate', () => ({ notifyIfNoTest: () => undefined }));
 vi.mock('@/lib/rateLimit', () => ({ checkRateLimit: () => ({ allowed: true }) }));
 vi.mock('@/lib/session', () => ({ CANDIDATE_COOKIE: 'c', createCandidateToken: () => 'tok' }));
 
@@ -54,6 +56,20 @@ beforeEach(() => {
   school = connected;
   staff = { user: { id: 'u1', name: 'Admin' }, role: 'SCHOOL_ADMIN' };
   sendAssessmentInvite.mockResolvedValue({ ok: true, waMessageId: 'wamid.1' });
+});
+
+describe('a subject is always required', () => {
+  it.each(['', 'General', 'Not stated', 'Subject pending', 'Underwater basket weaving'])('refuses %j as the subject', async (subject) => {
+    const res = await post({ ...lead, applied_subject: subject });
+    expect(res.status).toBe(400);
+    expect(createCandidate).not.toHaveBeenCalled();
+  });
+
+  it('keeps the other subjects a teacher can teach, from the school list only', async () => {
+    const res = await post({ ...lead, applied_subject: 'Biology', other_subjects: ['Physics', 'Biology', 'General', 'Nonsense'] });
+    expect(res.status).toBe(201);
+    expect(createCandidate).toHaveBeenCalledWith(expect.objectContaining({ applied_subject: 'Biology', other_subjects: ['Physics'] }));
+  });
 });
 
 describe('a school adding a lead by hand', () => {

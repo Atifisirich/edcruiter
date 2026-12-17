@@ -5,7 +5,8 @@
  */
 
 import { db } from './db';
-import { estimate, LEAD_STATUS_LABEL, listReport, screenedPercent, type LeadRowCall, type ListReport } from './leadLists';
+import { isUnresolvedSubject } from './subjectCatalog';
+import { estimate, keyOf, LEAD_STATUS_LABEL, listReport, screenedPercent, type LeadRowCall, type ListReport } from './leadLists';
 import { pricePerMinuteOf, sarvamEnv, screeningSettingsOf } from './screeningCall';
 import { maxConcurrent } from './screeningCallService';
 import type { LeadList, LeadStatus, ScreeningCall } from './types';
@@ -19,6 +20,8 @@ export interface LeadRowView {
   status: LeadStatus;
   status_label: string;
   reason?: string;
+  /** The line from the call behind the reason (what the AI noted, or when they asked to be called). */
+  evidence?: string;
   invited?: boolean;
   /** The latest call: what was said, in two lines. */
   summary?: string;
@@ -53,6 +56,15 @@ function callsByCandidate(schoolId: string): Map<string, ScreeningCall[]> {
   return map;
 }
 
+/** The note on the check that caused the reason, or when they asked to be called back. */
+export function evidenceFor(reasonKey: string | undefined, call: Pick<ScreeningCall, 'checks' | 'callback'> | undefined): string | undefined {
+  if (!call || !reasonKey) return undefined;
+  const check = (call.checks ?? []).find((c) => keyOf(c.requirement) === reasonKey && c.result !== 'met');
+  if (check?.note?.trim()) return check.note.trim();
+  if (reasonKey === 'call back' && call.callback?.when_text) return `Asked to be called ${call.callback.when_text}.`;
+  return undefined;
+}
+
 export function leadListView(schoolId: string, list: LeadList): LeadListView {
   const school = db.getSchoolById(schoolId);
   const settings = screeningSettingsOf(school);
@@ -65,9 +77,10 @@ export function leadListView(schoolId: string, list: LeadList): LeadListView {
     const mine = calls.get(l.id) ?? [];
     const latest = mine.find((c) => c.status !== 'scheduled' && c.status !== 'skipped') ?? mine[0];
     const status = l.lead?.status ?? 'waiting';
+    const evidence = (status === 'needs_look' || status === 'set_aside') ? evidenceFor(l.lead?.reason_key, latest) : undefined;
     return {
-      id: l.id, name: l.name, phone: l.phone, email: l.email && !l.email.endsWith('.local') ? l.email : '', subject: l.applied_subject === 'General' ? '' : l.applied_subject,
-      status, status_label: LEAD_STATUS_LABEL[status], reason: l.lead?.reason, invited: l.lead?.invited,
+      id: l.id, name: l.name, phone: l.phone, email: l.email && !l.email.endsWith('.local') ? l.email : '', subject: isUnresolvedSubject(l.applied_subject) ? '' : l.applied_subject,
+      status, status_label: LEAD_STATUS_LABEL[status], reason: l.lead?.reason, ...(evidence ? { evidence } : {}), invited: l.lead?.invited,
       summary: latest?.summary, called_at: latest?.started_at, added_at: l.created_at, call_status: latest?.status, calls: mine.length,
       ...(l.lead?.answers?.length ? { answers: l.lead.answers } : {}),
     };

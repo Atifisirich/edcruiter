@@ -347,6 +347,12 @@ export interface School {
   logo_data?: string;
   /** Who an offer letter emailed from the app seems to come from, and where the teacher's reply goes. Set by the school admin. See offerSending.ts. */
   offer_email?: OfferEmailSetting;
+  /** Hand new candidates to recruiters one by one, equal share. See autoAssign.ts. */
+  auto_assign?: { enabled: boolean; user_ids: string[]; paused_ids?: string[]; last_index?: number };
+  /** Background verification: 'off', or required 'before_offer' / 'before_joining'. See backgroundCheck.ts. */
+  background_check_mode?: 'off' | 'before_offer' | 'before_joining';
+  /** The experience bands the school pays by (years), used to build the Pay Guide table. */
+  pay_bands?: { from_years: number; to_years: number | null }[];
 }
 
 /** Who offer letter emails come from. Absent means 'hr_person'. */
@@ -1086,6 +1092,26 @@ export interface Candidate {
   not_responding?: NotResponding | null;
   status: 'in_progress' | 'passed' | 'rejected' | 'hired';
   shortlist_status?: 'pending' | 'shortlisted' | 'rejected' | 'hold';
+  /** Why HR put this candidate on hold (required when holding). */
+  hold_reason?: { key?: string; text: string; at: string; by: { id: string; name: string } };
+  /** Why HR rejected, picked from a list plus a note. rejected_by_school_reason keeps the combined text. */
+  reject_reason_key?: string;
+  /** Kept for the future: not hired now, may be contacted again from `available_from` (ISO date). */
+  talent_pool?: { available_from: string; reason: string; at: string; by: { id: string; name: string }; reminded_at?: string };
+  /** HR shortlisted this person without them finishing the test stages (for example after a direct interview). */
+  shortlisted_direct?: { reason: string; at: string; by: { id: string; name: string }; stages_done: number };
+  /** Where this person came from. Missing on older records. */
+  source?: 'applied_online' | 'added_by_school' | 'lead_screening' | 'hiring_fair' | 'meta_ads' | 'google_ads' | 'job_portal' | 'referral' | 'other';
+  /** A named tracking source (an apply link label such as "Naukri" or "Newspaper"). */
+  source_label?: string;
+  /** Background verification done by the school's HR. See backgroundCheck.ts. */
+  background_check?: { items: { key: string; label: string; done: boolean; note?: string; by?: { id: string; name: string }; at?: string }[]; consent_at?: string; consent_mode?: string; completed_at?: string };
+  /** The teacher has not chosen a subject; set while it needs resolving. Never the text "not stated". */
+  needs_subject?: boolean;
+  /** Other subjects they can teach, beside the main one in applied_subject (chosen on a general vacancy). */
+  other_subjects?: string[];
+  /** When the teacher was last asked to choose their subject, so nobody is asked twice in a day. */
+  subject_asked_at?: string;
   total_ai_score?: number; // 0 - 100 aggregate score
   /** When the school marked this teacher selected / hired */
   selected_at?: string;
@@ -1223,8 +1249,8 @@ export interface AppNotification {
   school_id: string;
   user_id: string;
   kind: 'access_request' | 'access_decided' | 'interview_scheduled' | 'interview_cancelled' | 'review_allocated' | 'review_submitted' | 'pay_approval' | 'pay_decided'
-    | 'note_mention' | 'handover_request' | 'handover_decided' | 'candidate_assigned' | 'follow_up_due' | 'offer_answered'
-    | 'whatsapp_reply';
+    | 'note_mention' | 'handover_request' | 'handover_decided' | 'candidate_assigned' | 'follow_up_due' | 'test_missing' | 'offer_answered'
+    | 'whatsapp_reply' | 'talent_pool_due' | 'interview_reminder';
   title: string;
   body: string;
   /** Where the notice takes them. */
@@ -1338,6 +1364,8 @@ export interface ScheduledInterview {
   /** The Google Calendar event, so a reschedule or cancel updates it. */
   calendar_event_id?: string;
   /** Who was told about it, for the HR screen. */
+  /** When the 5-minute reminder went to the staff involved (sent once). */
+  reminded_at?: string;
   notified?: { candidate_whatsapp: boolean; candidate_email: boolean; staff: string[]; problems?: string[] };
   created_at: string;
   updated_at: string;

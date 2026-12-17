@@ -1,6 +1,8 @@
-import { NextRequest } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { auditAsStaff, requireSchoolAccess, requireStaff } from '@/lib/auth';
 import { db } from '@/lib/db';
+import { checkIn, checkinDesk, undoCheckIn } from '@/lib/fairs/checkin';
+import { ownerReport } from '@/lib/fairs/reports';
 import { blockTeacher, closeReport, ownerLive } from '@/lib/fairs/live';
 import {
   createFair, decideBooth, decidePass, deleteCoupon, fairById, giveBooth, giveGuaranteeCoupon, listCoupons, listFairs, onlineAvailable, ownerView,
@@ -14,6 +16,7 @@ import { json, readBody, withFairs } from '../_shared';
  *   GET              every fair, the discount codes, and whether payments and teacher accounts are set up
  *   GET    ?id=…     one fair with its booths, pass payments, report and fair-day room
  *   POST             create a fair | { coupon: {…} } save a discount code
+ *   GET    ?id=…&part=checkin | report | report_csv&file=schools|teachers   the check-in desk, the after-fair summary, its spreadsheets
  *   DELETE ?code=…   delete a discount code nobody has paid with
  *   PATCH            { id, fair } | { id, booth_id, action, note, addon_id } | { id, school_id, package_id } (free booth)
  *                    | { id, registration_id, approve } | { id, report_id } (close) | { id, teacher_id, block }
@@ -21,7 +24,20 @@ import { json, readBody, withFairs } from '../_shared';
 export async function GET(req: NextRequest) {
   return withFairs(async (store) => {
     await requireStaff({ anyOf: ['SUPER_ADMIN'] });
-    const id = new URL(req.url).searchParams.get('id');
+    const params = new URL(req.url).searchParams;
+    const id = params.get('id');
+    if (id && params.get('part') === 'checkin') return json(await checkinDesk(store, getTeacherStore(), await fairById(store, id)));
+    if (id && (params.get('part') === 'report' || params.get('part') === 'report_csv')) {
+      const report = await ownerReport(store, getTeacherStore(), await fairById(store, id));
+      if (params.get('part') === 'report') return json({ ...report, schools_csv: undefined, teachers_csv: undefined });
+      const teachersFile = params.get('file') === 'teachers';
+      return new NextResponse(teachersFile ? report.teachers_csv : report.schools_csv, {
+        headers: {
+          'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'no-store',
+          'Content-Disposition': `attachment; filename="${report.fair.name.replace(/[^\w-]+/g, '-').slice(0, 40)}-${teachersFile ? 'teachers' : 'schools'}.csv"`,
+        },
+      });
+    }
     if (id) {
       const fair = await fairById(store, id);
       const teachers = getTeacherStore();
@@ -60,6 +76,11 @@ export async function PATCH(req: NextRequest) {
     const fair = await fairById(store, body.id);
     if (body.fair && typeof body.fair === 'object') {
       return json({ fair: await updateFair(store, fair.id, body.fair as Record<string, unknown>) });
+    }
+    if (body.action === 'checkin') return json({ checkin: await checkIn(store, getTeacherStore(), fair, body.code) });
+    if (body.action === 'undo_checkin') {
+      await undoCheckIn(store, fair, body.registration_id);
+      return json({ ok: true });
     }
     if (body.registration_id) {
       await decidePass(store, fair, body.registration_id, body.approve === true);

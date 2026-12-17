@@ -1243,6 +1243,10 @@ class DB {
     return interview;
   }
 
+  getAllScheduledInterviews(): ScheduledInterview[] {
+    return this.data.scheduledInterviews || [];
+  }
+
   getScheduledInterviewById(id: string): ScheduledInterview | undefined {
     return this.data.scheduledInterviews?.find((i) => i.id === id);
   }
@@ -1341,6 +1345,15 @@ class DB {
 
   getWorkspaceEvents(schoolId: string, candidateId: string): WorkspaceEvent[] {
     return (this.data.workspaceEvents ?? []).filter((e) => e.school_id === schoolId && e.candidate_id === candidateId);
+  }
+
+  /** Every note and ownership event of one school, for reports. */
+  getSchoolNotes(schoolId: string): CandidateNote[] {
+    return (this.data.candidateNotes ?? []).filter((n) => n.school_id === schoolId);
+  }
+
+  getSchoolWorkspaceEvents(schoolId: string): WorkspaceEvent[] {
+    return (this.data.workspaceEvents ?? []).filter((e) => e.school_id === schoolId);
   }
 
   getOwnership(candidateId: string): CandidateOwnership | undefined {

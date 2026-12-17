@@ -10,16 +10,40 @@ import { Card, EmptyState, PageHeader, buttonClass, inputClass, selectClass } fr
 import CandidateTable from '@/components/admin/CandidateTable';
 import DeleteCandidatesDialog from '@/components/admin/DeleteCandidatesDialog';
 import { canEdit, isHiringTeam } from '@/lib/permissions';
-import { candidateState, countByTab, TAB_LABEL, TAB_ORDER, type CandidateTab } from '@/lib/candidateProgress';
+import { candidateState, countByTab, inProgressStep, shortlistKind, sourceOf, IN_PROGRESS_STEPS, SOURCE_LABEL, SOURCE_ORDER, TAB_LABEL, TAB_ORDER, type CandidateTab, type InProgressStep, type SourceKey } from '@/lib/candidateProgress';
+import { useWorkspaceBadges } from '@/components/admin/WorkspaceChips';
 import { normalizeBands } from '@/lib/shortlistBands';
 import { appliedTo } from '@/lib/vacancyCandidates';
 import SubjectCounts from '@/components/admin/SubjectCounts';
+import BulkSubject from '@/components/admin/BulkSubject';
+import { isUnresolvedSubject } from '@/lib/subjectCatalog';
 import { countBySubject, subjectKey, subjectLabel } from '@/lib/subjectGroups';
 import type { PublicVacancy } from '@/lib/types';
 import { compareDates } from '@/lib/dates';
 import NotRespondingSuggestions from '@/components/admin/NotRespondingSuggestions';
 
 type TabKey = 'all' | CandidateTab | 'not_responding';
+
+const stepLabel = (s: InProgressStep) => (s === 'invited' ? 'Invited' : `Stage ${s}`);
+
+/** A small row of filter chips with a count on each. */
+function Chips<T extends string | number>({ label, options, value, onPick }: { label: string; options: { key: T | 'all'; label: string; count: number }[]; value: T | 'all'; onPick: (k: T | 'all') => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-2 px-4 sm:px-6 py-3 border-b border-slate-100" role="group" aria-label={label}>
+      {options.map((o) => (
+        <button
+          key={String(o.key)}
+          type="button"
+          aria-pressed={value === o.key}
+          onClick={() => onPick(o.key)}
+          className={`rounded-full border px-3 py-1 text-xs font-semibold cursor-pointer ${value === o.key ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300'}`}
+        >
+          {o.label} <span className={value === o.key ? 'text-indigo-100' : 'text-slate-400'}>{o.count}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function CandidatesList() {
   const router = useRouter();
@@ -28,6 +52,7 @@ function CandidatesList() {
   // Only the school admin (or Edcruiter support) removes candidates; admin and HR can call them.
   const canDelete = isHiringTeam(user?.role);
   const canCall = canEdit(user?.role);
+  const badges = useWorkspaceBadges();
   const [calling, setCalling] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -86,7 +111,12 @@ function CandidatesList() {
   const [grade, setGrade] = useState('ALL');
   const [scoreFilter, setScoreFilter] = useState<'any' | 'yellow' | 'green'>('any');
   // Teachers with no subject yet: they choose one when they open their link, or HR sets it here.
+  const [needsSubjectOnly, setNeedsSubjectOnly] = useState(false);
   // Default: best score first. Or by when they registered.
+  const [stepFilter, setStepFilter] = useState<InProgressStep | 'all'>('all');
+  const [shortlistFilter, setShortlistFilter] = useState<'all' | 'test' | 'direct'>('all');
+  const [sourceFilter, setSourceFilter] = useState<SourceKey | 'ALL'>('ALL');
+  const [ownerFilter, setOwnerFilter] = useState<'all' | 'mine' | 'unassigned'>('all');
   const [sortBy, setSortBy] = useState<'score' | 'newest' | 'oldest'>('score');
 
   const bands = normalizeBands(school?.shortlist_bands);
@@ -110,6 +140,14 @@ function CandidatesList() {
         if (tab !== 'all' && candidateState(c).tab !== tab) return false;
         if (subject !== 'ALL' && subjectKey(c.applied_subject) !== subject) return false;
         if (grade !== 'ALL' && (c.applied_segment?.split('(')[0].trim() ?? '') !== grade) return false;
+        if (needsSubjectOnly && !isUnresolvedSubject(c.applied_subject)) return false;
+        if (tab === 'in_progress' && stepFilter !== 'all' && inProgressStep(c) !== stepFilter) return false;
+        if (tab === 'shortlisted' && shortlistFilter !== 'all' && candidateState(c).tab === 'shortlisted' && shortlistKind(c) !== shortlistFilter) return false;
+        if (sourceFilter !== 'ALL' && sourceOf(c) !== sourceFilter) return false;
+        if (ownerFilter !== 'all') {
+          const owner = badges[c.id]?.owner;
+          if (ownerFilter === 'mine' ? owner?.id !== user?.id : !!owner) return false;
+        }
         if (minScore > 0 && Number(c.total_ai_score || 0) < minScore) return false;
         if (q) {
           const hay = `${c.name} ${c.email} ${c.phone} ${c.applied_subject} ${c.invite_code ?? ''}`.toLowerCase();
@@ -120,7 +158,21 @@ function CandidatesList() {
       .sort((a, b) => sortBy === 'newest' ? compareDates(a.created_at, b.created_at, true)
         : sortBy === 'oldest' ? compareDates(a.created_at, b.created_at)
         : Number(b.total_ai_score || 0) - Number(a.total_ai_score || 0) || (b.created_at || '').localeCompare(a.created_at || ''));
-  }, [candidates, tab, subject, grade, scoreFilter, search, greenMin, yellowMin, sortBy]);
+  }, [candidates, tab, subject, grade, scoreFilter, search, greenMin, yellowMin, needsSubjectOnly, sortBy, stepFilter, shortlistFilter, sourceFilter, ownerFilter, badges, user?.id]);
+
+  // Counts on the chips, over the people in the open tab.
+  const stepCounts = useMemo(() => {
+    const m = new Map<InProgressStep, number>();
+    for (const c of candidates) if (candidateState(c).tab === 'in_progress') { const k = inProgressStep(c); m.set(k, (m.get(k) ?? 0) + 1); }
+    return m;
+  }, [candidates]);
+  const shortlistCounts = useMemo(() => {
+    let test = 0; let direct = 0;
+    for (const c of candidates) if (candidateState(c).tab === 'shortlisted') { if (shortlistKind(c) === 'direct') direct++; else test++; }
+    return { test, direct };
+  }, [candidates]);
+  const sourcesPresent = useMemo(() => new Set(candidates.map((c) => sourceOf(c)).filter(Boolean) as SourceKey[]), [candidates]);
+  const needsSubjectCount = useMemo(() => candidates.filter((c) => isUnresolvedSubject(c.applied_subject)).length, [candidates]);
 
   // Ticked candidates still in the school's list, in the order shown.
   const selectedList = useMemo(() => candidates.filter((c) => selected.has(c.id)), [candidates, selected]);
@@ -205,7 +257,7 @@ function CandidatesList() {
     if (moved) toast(`${c.name} is back in the main list.`, 'success');
   };
 
-  const filtering = tab !== 'all' || subject !== 'ALL' || grade !== 'ALL' || scoreFilter !== 'any' || search.trim() !== '';
+  const filtering = tab !== 'all' || sourceFilter !== 'ALL' || ownerFilter !== 'all' || subject !== 'ALL' || grade !== 'ALL' || scoreFilter !== 'any' || search.trim() !== '';
 
   const goTab = (next: TabKey) => {
     const q = new URLSearchParams();
@@ -213,6 +265,8 @@ function CandidatesList() {
     if (next !== 'all') q.set('tab', next);
     setSelecting(false);
     setSelected(new Set());
+    setStepFilter('all');
+    setShortlistFilter('all');
     const qs = q.toString();
     router.replace(qs ? `/admin/candidates?${qs}` : '/admin/candidates', { scroll: false });
   };
@@ -222,6 +276,8 @@ function CandidatesList() {
     setSubject('ALL');
     setGrade('ALL');
     setScoreFilter('any');
+    setSourceFilter('ALL');
+    setOwnerFilter('all');
     goTab('all');
   };
 
@@ -261,6 +317,17 @@ function CandidatesList() {
             <Link href="/admin/candidates" className={buttonClass('secondary', 'sm')}>Show all candidates</Link>
           </span>
         </div>
+      )}
+
+      {needsSubjectCount > 0 && tab !== 'not_responding' && (
+        <button
+          type="button"
+          onClick={() => setNeedsSubjectOnly((v) => !v)}
+          aria-pressed={needsSubjectOnly}
+          className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold ${needsSubjectOnly ? 'border-amber-400 bg-amber-100 text-amber-950' : 'border-amber-200 bg-amber-50 text-amber-900'}`}
+        >
+          {needsSubjectCount} {needsSubjectCount === 1 ? 'teacher needs' : 'teachers need'} a subject{needsSubjectOnly ? ' · showing only these' : ''}
+        </button>
       )}
 
       {tab !== 'not_responding' && (
@@ -349,6 +416,15 @@ function CandidatesList() {
             <option value="yellow">Score {yellowMin} and above</option>
             <option value="green">Strong only ({greenMin} and above)</option>
           </select>
+          <select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value as SourceKey | 'ALL')} className={selectClass} aria-label="Filter by source">
+            <option value="ALL">All sources</option>
+            {SOURCE_ORDER.map((k) => <option key={k} value={k}>{SOURCE_LABEL[k]}{sourcesPresent.has(k) ? '' : ' (0)'}</option>)}
+          </select>
+          <select value={ownerFilter} onChange={(e) => setOwnerFilter(e.target.value as 'all' | 'mine' | 'unassigned')} className={selectClass} aria-label="Filter by owner">
+            <option value="all">Everyone's candidates</option>
+            <option value="mine">Mine</option>
+            <option value="unassigned">Unassigned</option>
+          </select>
           <select value={sortBy} onChange={(e) => setSortBy(e.target.value as 'score' | 'newest' | 'oldest')} className={selectClass} aria-label="Sort candidates">
             <option value="score">Best score first</option>
             <option value="newest">Newest registered</option>
@@ -368,6 +444,27 @@ function CandidatesList() {
           )}
         </div>
 
+        {tab === 'in_progress' && (
+          <Chips<InProgressStep>
+            label="Filter by where they are in the test"
+            value={stepFilter}
+            onPick={setStepFilter}
+            options={[{ key: 'all', label: 'All', count: counts.in_progress }, ...IN_PROGRESS_STEPS.map((s) => ({ key: s, label: stepLabel(s), count: stepCounts.get(s) ?? 0 }))]}
+          />
+        )}
+        {tab === 'shortlisted' && (
+          <Chips<'test' | 'direct'>
+            label="Filter by how they were shortlisted"
+            value={shortlistFilter}
+            onPick={setShortlistFilter}
+            options={[
+              { key: 'all', label: 'All', count: counts.shortlisted },
+              { key: 'test', label: 'Completed the test', count: shortlistCounts.test },
+              { key: 'direct', label: 'Direct by HR', count: shortlistCounts.direct },
+            ]}
+          />
+        )}
+
         {selecting && (
           <div className="flex flex-wrap items-center gap-3 px-4 sm:px-6 py-3 border-b border-slate-100 bg-indigo-50/60 text-sm">
             <span className="font-medium text-slate-800">{selectedList.length} selected</span>
@@ -378,6 +475,7 @@ function CandidatesList() {
               <button type="button" onClick={() => setSelected(new Set())} className={buttonClass('ghost', 'sm')}>Clear</button>
             )}
             <span className="flex-1" />
+            {selectedList.length > 0 && <BulkSubject schoolId={schoolId} ids={selectedList.map((c) => c.id)} onDone={(text, ok) => { toast(text, ok ? 'success' : 'error'); if (ok) void refresh(); }} />}
             {canCall && (
               <button
                 type="button"
@@ -425,6 +523,7 @@ function CandidatesList() {
         <CandidateTable
           candidates={visible}
           bands={bands}
+          badges={badges}
           selection={selecting ? { selected, onChange: setSelected } : undefined}
           emptyState={
             candidates.length === 0 ? (

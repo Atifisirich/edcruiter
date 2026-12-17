@@ -4,7 +4,7 @@ import NotificationBell from '@/components/shared/NotificationBell';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { KeyRound, AlarmClock, Activity, Briefcase, CalendarCheck2, CheckCircle2, ClipboardCheck, ChevronDown, CloudUpload, FileCheck2, LayoutDashboard, LogOut, Menu, MessageSquare, MessagesSquare, PhoneCall, Plus, Settings, ShieldCheck, TriangleAlert, UserPlus, Users, UsersRound, X, XCircle, Globe, BarChart3, Wallet, FileText, ReceiptIndianRupee, Store, UserSearch, Building2, Inbox } from 'lucide-react';
+import { KeyRound, AlarmClock, Activity, Briefcase, CalendarCheck2, CheckCircle2, ClipboardCheck, ChevronDown, CloudUpload, FileCheck2, LayoutDashboard, LogOut, Menu, MessageSquare, MessagesSquare, PhoneCall, Plus, Settings, ShieldCheck, TriangleAlert, UserPlus, Users, UsersRound, X, XCircle, Globe, BarChart3, Wallet, FileText, ReceiptIndianRupee, Store, UserSearch, Building2, Inbox, Gauge } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import BrandMark from '@/components/shared/BrandMark';
 import PaymentReminder from '@/components/admin/callSpend/PaymentReminder';
@@ -19,7 +19,7 @@ import { SLOKA_SCHOOL_ID } from '@/lib/defaultData';
 import { workspaceBlockReason } from '@/lib/schoolStatus';
 import { countByTab } from '@/lib/candidateProgress';
 import type { Candidate, School } from '@/lib/types';
-import { accessOf, actsAsManagement, canEdit, isManagement, type Access } from '@/lib/permissions';
+import { accessOf, actsAsManagement, canEdit, isManagement, isPrincipal, seesEverything, type Access } from '@/lib/permissions';
 
 interface NavItem {
   href: string;
@@ -52,6 +52,7 @@ const NAV: { title: string; items: NavItem[] }[] = [
       { href: '/admin/talent', label: 'Find teachers', Icon: UserSearch, for: ['admin', 'hr'] },
       { href: '/admin/messages', label: 'Teacher messages', Icon: Inbox, for: ['admin', 'hr'] },
       { href: '/admin/reports', label: 'Reports', Icon: BarChart3, for: ['admin'] },
+      { href: '/admin/recruiters', label: 'Recruiter performance', Icon: Gauge, for: ['admin', 'hr'] },
     ],
   },
   {
@@ -122,7 +123,8 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
       if (same) return action && !same.action ? t.map((x) => (x === same ? { ...x, action } : x)) : t;
       return [...t, { id, kind, message, action }];
     });
-    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 12000 : 4500);
+    // Five seconds; twelve when there is a button to press.
+    window.setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), action ? 12000 : 5000);
   }, []);
   const toast = useCallback((message: string, kind: ToastKind = 'info') => pushToast(message, kind), [pushToast]);
 
@@ -221,7 +223,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   // Until we know who is signed in, show only what everyone sees.
   const access = accessOf(user?.role);
   const nav = NAV
-    .map((g) => ({ ...g, items: g.items.filter((i) => (access ? (i.for.includes(access) || (!!i.managementToo && actsAsManagement(user)) || (isManagement(user?.role) && !i.notForManagement)) && !(access === 'hr' && i.hrNeedsPolicySwitch && !school?.hr_can_edit_policies) : i.for.length === 3)) }))
+    .map((g) => ({ ...g, items: g.items.filter((i) => (access ? (i.for.includes(access) || (!!i.managementToo && actsAsManagement(user)) || (seesEverything(user?.role) && !i.notForManagement)) && !(access === 'hr' && i.hrNeedsPolicySwitch && !school?.hr_can_edit_policies) : i.for.length === 3)) }))
     .filter((g) => g.items.length > 0);
 
   const Sidebar = (
@@ -389,6 +391,11 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                 <strong className="font-semibold">Management view:</strong> you can see every report, task and activity across the team, and add or edit. Deleting, billing and payments, team and role changes, and school settings stay with the school admin.
               </div>
             )}
+            {isPrincipal(user?.role) && (
+              <div role="status" className="rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-3 text-sm text-indigo-950">
+                <strong className="font-semibold">Principal view:</strong> you can see every report, task and activity across the team, and give your reviews. Adding or changing anything stays with the hiring team and management.
+              </div>
+            )}
             {user?.role === 'SCHOOL_ADMIN' && <PaymentReminder schoolId={schoolId} />}
             {children}
           </main>
@@ -417,6 +424,9 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
                 </button>
               )}
             </span>
+            <button type="button" aria-label="Close message" onClick={() => setToasts((x) => x.filter((y) => y.id !== t.id))} className="shrink-0 -mr-1 -mt-0.5 p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer">
+              <X className="w-4 h-4" />
+            </button>
           </div>
         ))}
       </div>

@@ -63,16 +63,26 @@ export async function callNext(store: FairStore, fair: Fair, schoolId: string, r
   const room = Math.round(Number(roomRaw) || 0);
   if (room < 0 || room >= booth.room_links.length) throw bad('Choose one of your interview rooms.');
   const queue = await queueOf(store, fair, booth.id, schoolId);
-  for (const q of queue.filter((q) => q.status === 'called' && q.room === room)) await store.update('queue', q.id, { status: 'done' });
+  for (const q of queue.filter((q) => q.status === 'called' && q.room === room)) {
+    await store.update('queue', q.id, { status: 'done' });
+    await markInterviewed(store, booth.id, q.teacher_id, now);
+  }
   const next = queue.filter((q) => q.status === 'waiting').sort(waitingFirst)[0];
   if (!next) return null;
   return store.update('queue', next.id, { status: 'called', called_at: now.toISOString(), room });
 }
 
-export async function finishQueueEntry(store: FairStore, schoolId: string, entryId: unknown): Promise<void> {
+/** A teacher the school has spoken to counts as interviewed for every vacancy they applied to at that booth. */
+async function markInterviewed(store: FairStore, boothId: string, teacherId: string, now: Date): Promise<void> {
+  const apps = (await store.list('application', { teacher_id: teacherId })).filter((a) => a.booth_id === boothId && !a.interviewed_at);
+  for (const a of apps) await store.update('application', a.id, { interviewed_at: now.toISOString() });
+}
+
+export async function finishQueueEntry(store: FairStore, schoolId: string, entryId: unknown, now: Date = new Date()): Promise<void> {
   const entry = typeof entryId === 'string' ? await store.get('queue', entryId) : null;
   if (!entry || entry.school_id !== schoolId) throw missing('Teacher');
   await store.update('queue', entry.id, { status: 'done' });
+  await markInterviewed(store, entry.booth_id, entry.teacher_id, now);
 }
 
 async function appliedTo(store: FairStore, fair: Fair, teacherId: string, boothId: string): Promise<boolean> {
@@ -87,14 +97,16 @@ export async function joinQueue(store: FairStore, fair: Fair, teacherId: string,
   if (!booth.desk_open) throw bad('This school is not at its desk right now.');
   if (!(await appliedTo(store, fair, teacherId, booth.id))) throw bad('Apply to a vacancy at this school first.');
   const id = `q_${booth.id}_${teacherId}`;
+  // Tickets run 1, 2, 3 ... through the day at this desk.
+  const ticket = (await store.list('queue', { fair_id: fair.id, school_id: booth.school_id })).filter((q) => q.booth_id === booth.id).reduce((m, q) => Math.max(m, q.ticket ?? 0), 0) + 1;
   const entry: QueueEntry = {
     kind: 'queue', id, fair_id: fair.id, booth_id: booth.id, school_id: booth.school_id, teacher_id: teacherId,
-    status: 'waiting', joined_at: now.toISOString(), called_at: null, room: 0,
+    status: 'waiting', joined_at: now.toISOString(), called_at: null, room: 0, ticket,
   };
   if (await store.insert(entry)) return;
   const current = (await store.get('queue', id))!;
   if (current.status === 'waiting' || current.status === 'called') throw bad('You are already in this queue.');
-  await store.update('queue', id, { status: 'waiting', joined_at: now.toISOString(), called_at: null });
+  await store.update('queue', id, { status: 'waiting', joined_at: now.toISOString(), called_at: null, ticket });
 }
 
 export async function leaveQueue(store: FairStore, teacherId: string, boothId: unknown): Promise<void> {
@@ -162,11 +174,14 @@ async function addReport(store: FairStore, fair: Fair, by: Report['by'], schoolI
 export async function schoolLive(store: FairStore, teachers: TeacherStore, fair: Fair, schoolId: string, now: Date = new Date()) {
   const booth = await paidBooth(store, fair, schoolId);
   touch(fair.id, 'school', booth.id, now);
-  const [queue, messages, applications] = await Promise.all([
+  const [queue, messages, applications, registrations, bookings] = await Promise.all([
     queueOf(store, fair, booth.id, schoolId),
     store.list('message', { fair_id: fair.id, school_id: schoolId }),
     store.list('application', { fair_id: fair.id, school_id: schoolId }),
+    store.list('registration', { fair_id: fair.id }),
+    store.list('booking', { fair_id: fair.id, school_id: schoolId }),
   ]);
+  const here = new Set(registrations.filter((r) => r.checked_in_at).map((r) => r.teacher_id));
   const names = new Map<string, string>();
   const nameOf = async (id: string) => {
     if (!names.has(id)) names.set(id, (await teachers.getTeacherById(id))?.name ?? 'Deleted account');
@@ -182,7 +197,13 @@ export async function schoolLive(store: FairStore, teachers: TeacherStore, fair:
     rooms: booth.room_links.length,
     queue: await Promise.all(active.map(async (q) => ({
       id: q.id, teacher_id: q.teacher_id, name: await nameOf(q.teacher_id), status: q.status, room: q.room, joined_at: q.joined_at,
+      ticket: q.ticket ?? null, checked_in: here.has(q.teacher_id),
       online: isOnline(fair.id, 'teacher', q.teacher_id, now),
+    }))),
+    // The booked interview times for this school, so the desk knows who to expect.
+    schedule: await Promise.all(bookings.sort((a, b) => a.starts_at.localeCompare(b.starts_at)).map(async (b) => ({
+      id: b.id, teacher_id: b.teacher_id, name: await nameOf(b.teacher_id), starts_at: b.starts_at, minutes: b.minutes, room: b.room,
+      checked_in: here.has(b.teacher_id),
     }))),
     conversations: await Promise.all(applicantIds.map(async (id) => ({
       teacher_id: id, name: await nameOf(id), online: isOnline(fair.id, 'teacher', id, now),
@@ -215,7 +236,7 @@ export async function teacherLive(store: FairStore, fair: Fair, teacherId: strin
         const booth = booths.find((b) => b.id === q.booth_id);
         const ahead = allQueues.filter((x) => x.booth_id === q.booth_id && x.status === 'waiting' && x.joined_at < q.joined_at).length;
         return {
-          booth_id: q.booth_id, status: q.status, ahead,
+          booth_id: q.booth_id, status: q.status, ahead, ticket: q.ticket ?? null,
           // The room link only once it is their turn.
           room_link: q.status === 'called' ? booth?.room_links[q.room] ?? '' : '',
         };

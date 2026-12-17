@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Badge, buttonClass, Card, CardHeader, inputClass, PageHeader, selectClass } from '@/components/admin/ui';
 import { fairApi } from '@/components/fairs/api';
+import OwnerFairDay from '@/components/fairs/OwnerFairDay';
 import TalksEditor from '@/components/fairs/TalksEditor';
 import { ErrorNote, labelClass, OkNote } from '@/components/teacherAccounts/parts';
 import { formatInr } from '@/lib/callBilling';
@@ -151,6 +152,7 @@ export default function SuperAdminFairsPage() {
         <>
           <Numbers detail={detail} />
           <LiveRoom detail={detail} change={change} reload={() => open(detail.fair.id)} />
+          {detail.fair.status !== 'draft' && <OwnerFairDay key={detail.fair.id} api={API} fairId={detail.fair.id} />}
           <Booths detail={detail} schools={data.schools} change={change} />
           {detail.pass_holders.length > 0 && (
             <Card>

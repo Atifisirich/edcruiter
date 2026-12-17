@@ -68,6 +68,19 @@ export default function PublicJobApplicationPage() {
   const [showApplyModal, setShowApplyModal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [whatsappConsent, setWhatsappConsent] = useState(false);
+  // A general vacancy has no single subject, so the applicant chooses the ones they teach: one main, others optional.
+  const [subjectChoices, setSubjectChoices] = useState<string[]>([]);
+  const [generalVacancy, setGeneralVacancy] = useState(false);
+  const [mainSubject, setMainSubject] = useState('');
+  const [extraSubjects, setExtraSubjects] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!job?.school_id) return;
+    fetch(`/api/subjects/public?school_id=${encodeURIComponent(job.school_id)}&subject=${encodeURIComponent(job.subject || '')}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => { if (data) { setSubjectChoices(data.subjects || []); setGeneralVacancy(!!data.general); } })
+      .catch(() => undefined);
+  }, [job?.school_id, job?.subject]);
 
   // Application Form State. Every field starts genuinely blank — this used
   // to pre-fill a fake birthdate (1996-05-20), a fake age (28), a specific
@@ -105,6 +118,10 @@ export default function PublicJobApplicationPage() {
     }
 
     if (!job) return;
+    if (generalVacancy && !mainSubject) {
+      alert('Please choose the main subject you teach.');
+      return;
+    }
     setSubmitting(true);
     try {
       const res = await fetch('/api/candidates', {
@@ -124,11 +141,14 @@ export default function PublicJobApplicationPage() {
           experience_band: applicantData.experience_band,
           prior_org: applicantData.prior_org.trim(),
           current_location: applicantData.current_location,
-          applied_subject: job.subject,
+          applied_subject: generalVacancy ? mainSubject : job.subject,
+          ...(generalVacancy && extraSubjects.length ? { other_subjects: extraSubjects } : {}),
           applied_segment: job.segment,
           applied_grades: job.grades,
           target_branch_id: job.target_branch_id,
           job_id: job.id,
+          // A tracked apply link (?src=) tags where this applicant came from.
+          src: new URLSearchParams(window.location.search).get('src') || undefined,
           status: 'in_progress',
           whatsapp_consent: whatsappConsent
         })
@@ -423,6 +443,44 @@ export default function PublicJobApplicationPage() {
                 </div>
 
               </div>
+
+              {generalVacancy && (
+                <div className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  <div>
+                    <label htmlFor="main-subject" className="block text-slate-700 font-bold mb-1">Main subject you teach *</label>
+                    <select
+                      id="main-subject"
+                      required
+                      value={mainSubject}
+                      onChange={(e) => { setMainSubject(e.target.value); setExtraSubjects((x) => x.filter((s) => s !== e.target.value)); }}
+                      className="w-full p-3 rounded-xl bg-white border border-slate-300 text-slate-900 focus:border-indigo-600 focus:outline-none"
+                    >
+                      <option value="">Choose a subject</option>
+                      {subjectChoices.map((s) => <option key={s} value={s}>{s}</option>)}
+                    </select>
+                    <p className="mt-1 text-[11px] text-slate-500">This vacancy is open to several subjects. Your test is set for the one you choose here.</p>
+                  </div>
+                  <fieldset>
+                    <legend className="block text-slate-700 font-bold mb-1">Other subjects you can teach (optional)</legend>
+                    <div className="flex flex-wrap gap-1.5">
+                      {subjectChoices.filter((s) => s !== mainSubject).map((s) => {
+                        const on = extraSubjects.includes(s);
+                        return (
+                          <button
+                            key={s}
+                            type="button"
+                            aria-pressed={on}
+                            onClick={() => setExtraSubjects((x) => (on ? x.filter((v) => v !== s) : [...x, s]))}
+                            className={`px-2.5 py-1 rounded-full border text-[11px] font-semibold cursor-pointer ${on ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-slate-300 text-slate-700 hover:border-indigo-400'}`}
+                          >
+                            {s}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </fieldset>
+                </div>
+              )}
 
               <label className="flex items-start gap-2.5 pt-2 text-[11px] text-slate-600 cursor-pointer">
                 <input

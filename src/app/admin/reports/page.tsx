@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CalendarCheck2, Download, Loader2, MessageSquare, PhoneCall, PiggyBank, Printer, UserPlus, Users, Video,
 } from 'lucide-react';
@@ -13,6 +13,10 @@ import Link from 'next/link';
 import BranchOpeningsCard from '@/components/admin/BranchOpeningsCard';
 import { inr as inrOrDash, useCallingReport } from '@/components/admin/callingReport/SpendStrip';
 import type { PublicVacancy } from '@/lib/types';
+import { buildHiringDashboard } from '@/lib/hiringDashboard';
+import RangeTabs from '@/components/admin/reports/RangeTabs';
+import HeadlineCards from '@/components/admin/reports/HeadlineCards';
+import HiringInsights from '@/components/admin/reports/HiringInsights';
 
 const RANGES: { key: ReportRange; label: string }[] = [
   { key: '7', label: 'Last 7 days' },
@@ -83,6 +87,8 @@ export default function ReportsPage() {
     return () => { cancelled = true; };
   }, [schoolId]);
 
+  const headline = useMemo(() => buildHiringDashboard({ candidates, jobs, range }).headline, [candidates, jobs, range]);
+
   if (user && !canViewAll(user.role)) {
     return <PageHeader title="Reports" description="Only the school admin and management can see this." />;
   }
@@ -125,20 +131,9 @@ export default function ReportsPage() {
         }
       />
 
-      <div className="flex flex-wrap gap-2 print:hidden" role="tablist" aria-label="Period">
-        {RANGES.map((x) => (
-          <button
-            key={x.key}
-            type="button"
-            role="tab"
-            aria-selected={range === x.key}
-            onClick={() => setRange(x.key)}
-            className={`px-3.5 py-1.5 rounded-full text-sm font-semibold border cursor-pointer ${range === x.key ? 'bg-indigo-600 border-indigo-600 text-white' : 'bg-white border-slate-200 text-slate-600'}`}
-          >
-            {x.label}
-          </button>
-        ))}
-      </div>
+      <RangeTabs value={range} onChange={setRange} />
+
+      <HeadlineCards headline={headline} loading={!jobsLoaded} periodLabel={periodLabel} />
 
       {error && <p role="alert" className="text-sm font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3">{error}</p>}
       {loading && !r && <div className="h-56 rounded-2xl bg-slate-100 animate-pulse" />}
@@ -211,6 +206,8 @@ export default function ReportsPage() {
             </details>
           </section>
 
+          <HiringInsights candidates={candidates} jobs={jobs} range={range} loading={!jobsLoaded} showHeadline={false} showRecruiterLink />
+
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <StatCard label="Leads in" value={r.leads.total} hint={`${r.leads.added_by_school} added by you · ${r.leads.self_registered} registered themselves`} Icon={UserPlus} tone="indigo" />
             <StatCard label="WhatsApp messages sent" value={r.invites.messages.total} hint={`${r.invites.candidates_invited} candidates invited · ${r.invites.messages.delivered} delivered`} Icon={MessageSquare} tone="emerald" />
@@ -219,7 +216,7 @@ export default function ReportsPage() {
           </div>
 
           <Card>
-            <CardHeader title="How far candidates got" description={`Of the ${r.leads.total} who came in ${periodLabel}, how many finished each stage.`} />
+            <CardHeader title="How far candidates got (test stages)" description={`Of the ${r.leads.total} who came in ${periodLabel}, how many finished each stage.`} />
             {r.leads.total === 0 ? (
               <EmptyState Icon={Users} title="No candidates in this period" description="Pick a longer period, or add candidates." />
             ) : (

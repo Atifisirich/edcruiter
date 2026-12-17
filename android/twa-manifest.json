@@ -1,0 +1,32 @@
+{
+  "packageId": "com.edcruiter.app",
+  "host": "edcruiter.com",
+  "name": "Edcruiter - Teacher Hiring",
+  "launcherName": "Edcruiter",
+  "display": "standalone",
+  "orientation": "portrait",
+  "themeColor": "#4f46e5",
+  "themeColorDark": "#4f46e5",
+  "navigationColor": "#ffffff",
+  "navigationColorDark": "#ffffff",
+  "backgroundColor": "#ffffff",
+  "enableNotifications": true,
+  "startUrl": "/",
+  "iconUrl": "https://edcruiter.com/icons/icon-512.png",
+  "maskableIconUrl": "https://edcruiter.com/icons/maskable-512.png",
+  "webManifestUrl": "https://edcruiter.com/manifest.webmanifest",
+  "appVersion": "1",
+  "appVersionCode": 1,
+  "signingKey": {
+    "path": "./edcruiter-release.keystore",
+    "alias": "edcruiter"
+  },
+  "fallbackType": "customtabs",
+  "features": {},
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "enableSiteSettingsShortcut": true,
+  "shortcuts": [],
+  "minSdkVersion": 21,
+  "generatorApp": "bubblewrap-cli"
+}

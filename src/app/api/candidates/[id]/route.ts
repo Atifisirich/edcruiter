@@ -10,6 +10,7 @@ import { assertSchoolActive, authErrorResponse, requireCandidateOrStaff } from '
 import { notifyCandidateDeclined } from '@/lib/candidateOutcome';
 import { isAdmin } from '@/lib/permissions';
 import { candidateScores, candidateStageResults } from '@/lib/candidateResults';
+import { subjectChoices } from '@/lib/testGate';
 
 function repairStageResults(schoolId: string, candidateId: string, results: StageResult[]): StageResult[] {
   const candidate = db.getCandidateById(schoolId, candidateId);
@@ -74,7 +75,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     // The candidate gets which stages are done and, at the end, their own marks. The AI's comments,
     // the answer key, reviewers' notes and the camera checks stay with the school.
     if (access.kind === 'candidate') {
-      return NextResponse.json({ candidate: candidateSelfView(candidate), stageResults: candidateStageResults(stageResults), my_scores: candidateScores(stageResults), proctoringEvents: [], evaluations: [], stageAttempts, schoolName, schoolSubjects, schoolSegments });
+      return NextResponse.json({ candidate: candidateSelfView(candidate), stageResults: candidateStageResults(stageResults), my_scores: candidateScores(stageResults), proctoringEvents: [], evaluations: [], stageAttempts, schoolName, schoolSubjects, schoolSegments, subjectChoices: subjectChoices(candidate.school_id) });
     }
     return NextResponse.json({ candidate: candidateView(candidate), stageResults, proctoringEvents, evaluations, stageAttempts, schoolName, schoolSubjects, schoolSegments });
   } catch (error) {

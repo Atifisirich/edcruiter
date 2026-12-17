@@ -96,7 +96,7 @@ export function candidatesFrom(sheet: CandidateSheet, mapping: Partial<Record<Le
   const out: SheetCandidate[] = [];
   rows.forEach((r, i) => {
     if (!r.name && !r.phone && !r.email) return;
-    const subject = r.subject || 'General';
+    const subject = r.subject || '';
     out.push({
       name: r.name,
       email: r.email,
