@@ -31,15 +31,15 @@ const when = (iso: string) => {
   return day(d) === day(new Date()) ? `today ${time}` : `${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'Asia/Kolkata' })} ${time}`;
 };
 
-export function WorkspaceChips({ badge, meId }: { badge?: WorkspaceBadge; meId?: string }) {
+export function WorkspaceChips({ badge, meId, hideOwner }: { badge?: WorkspaceBadge; meId?: string; hideOwner?: boolean }) {
   const owner = badge?.owner;
   return (
     <span className="flex flex-wrap items-center gap-1.5 mt-1">
-      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${owner ? (owner.id === meId ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-indigo-50 text-indigo-700 border-indigo-200') : 'bg-white text-slate-500 border-dashed border-slate-300'}`}>
+      {!hideOwner && <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${owner ? (owner.id === meId ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-indigo-50 text-indigo-700 border-indigo-200') : 'bg-white text-slate-500 border-dashed border-slate-300'}`}>
         <UserRound className="w-3 h-3" /> {owner ? (owner.id === meId ? 'Yours' : owner.name) : 'Unassigned'}{badge?.pending ? ' · handover waiting' : ''}
-      </span>
+      </span>}
       {badge?.next_due && (
-        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${badge.overdue ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-amber-50 text-amber-800 border-amber-200'}`}>
+        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${badge.overdue ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-amber-50 text-amber-800 border-amber-200'}`}>
           <AlarmClock className="w-3 h-3" /> {badge.overdue ? 'Overdue' : 'Follow up'} {when(badge.next_due)}
         </span>
       )}

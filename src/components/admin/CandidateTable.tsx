@@ -132,7 +132,7 @@ export default function CandidateTable({
           Status and test progress share one column, so each column is wide enough that
           text never breaks mid-word; a long degree is cut to two lines (hover shows it all). */}
       <div className="hidden md:block overflow-x-auto">
-        <table className={`w-full text-left text-sm ${compact ? '' : 'table-fixed min-w-[1200px]'}`}>
+        <table className={`w-full text-left text-sm ${compact ? '' : 'table-fixed min-w-[1320px]'}`}>
           <thead>
             <tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wide text-slate-500">
               {selection && (
@@ -140,7 +140,7 @@ export default function CandidateTable({
                   <input type="checkbox" checked={allTicked} onChange={toggleAll} aria-label="Select every candidate shown" className="w-4 h-4 accent-indigo-600 cursor-pointer" />
                 </th>
               )}
-              <th className={`py-3 ${selection ? 'pl-3' : 'pl-6'} pr-3 font-semibold`}>Candidate</th>
+              <th className={`py-3 ${selection ? 'pl-3' : 'pl-6'} pr-3 font-semibold ${compact ? '' : 'w-[15rem]'}`}>Candidate</th>
               <th className={`py-3 px-3 font-semibold ${compact ? '' : 'w-[10rem]'}`}>Role</th>
               {!compact && <th className="py-3 px-3 font-semibold hidden xl:table-cell w-[11rem]">Qualification</th>}
               <th className={`py-3 px-3 font-semibold ${compact ? '' : 'w-[12rem]'}`}>Status</th>
@@ -162,7 +162,7 @@ export default function CandidateTable({
                     <span className="min-w-0 flex-1">
                       <span className={`block font-semibold text-slate-900 group-hover:text-indigo-700 truncate ${compact ? 'max-w-[14rem]' : ''}`} title={c.name}>{c.name}</span>
                       <span className={`block text-xs text-slate-500 truncate ${compact ? 'max-w-[14rem]' : ''}`} title={c.email || undefined}>{c.email}</span>
-                      <WorkspaceChips badge={badges[c.id]} meId={meId} />
+                      <WorkspaceChips badge={badges[c.id]} meId={meId} hideOwner={!compact} />
                     </span>
                   </Link>
                 </td>
